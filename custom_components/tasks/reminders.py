@@ -175,6 +175,7 @@ class ReminderManager:
                         "notify",
                         service.removeprefix("notify."),
                         self._notify_payload(task, title, message, actions),
+                        blocking=True,
                     )
                     continue
                 except Exception as err:  # noqa: BLE001 - notify must not break reminders
@@ -211,6 +212,7 @@ class ReminderManager:
                     "message": message,
                     "notification_id": f"{DOMAIN}_{uid}",
                 },
+                blocking=True,
             )
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Tasks persistent notification failed: %s", err)
@@ -315,6 +317,7 @@ class ReminderManager:
                         service.removeprefix("notify."),
                         {"title": title, "message": message,
                          "data": {"tag": f"{DOMAIN}-digest", "url": f"/{DOMAIN}"}},
+                        blocking=True,
                     )
                     continue
                 except Exception as err:  # noqa: BLE001
