@@ -1,0 +1,172 @@
+/**
+ * History, Stats and Settings view bodies.
+ */
+import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.6";
+import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.6";
+
+/* ------------------------------------------------------------------ */
+/* History                                                            */
+/* ------------------------------------------------------------------ */
+
+export function renderHistory(host) {
+  let done = host._completedTasks;
+  const q = (host._search || "").trim().toLowerCase();
+  if (q) {
+    done = done.filter(
+      (t) => t.title.toLowerCase().includes(q) || (t.notes || "").toLowerCase().includes(q)
+    );
+  }
+  if (!done.length) {
+    return `<div class="empty"><ha-icon icon="mdi:history"></ha-icon><div>No completed tasks yet</div></div>`;
+  }
+  const buckets = new Map();
+  for (const t of done) {
+    const key = (t.completed_at || "").slice(0, 10) || "undated";
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(t);
+  }
+  const days = [...buckets.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 30);
+  return days
+    .map(([day, tasks]) => `
+      <div class="group">
+        <div class="group-head"><ha-icon icon="mdi:check-all"></ha-icon> ${esc(dayLabel(day))} <b>${tasks.length}</b></div>
+        <div class="tasklist">
+          ${tasks.map((t) => `
+            <div class="task-row-flex">
+              ${renderTaskRow(host, t, true)}
+              <button class="icon-btn reopen-btn" data-action="reopen" data-task="${t.id}" title="Reopen">
+                <ha-icon icon="mdi:undo-variant"></ha-icon></button>
+            </div>`).join("")}
+        </div>
+      </div>`)
+    .join("");
+}
+
+function dayLabel(day) {
+  if (day === localDayKey(new Date())) return "Today";
+  const d = new Date(`${day}T00:00:00`);
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  if (localDayKey(d) === localDayKey(y)) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+}
+
+/* ------------------------------------------------------------------ */
+/* Stats                                                              */
+/* ------------------------------------------------------------------ */
+
+export function renderStats(host) {
+  const s = host._stats;
+  if (!s) return `<div class="empty"><ha-icon icon="mdi:chart-box-outline"></ha-icon><div>Loading…</div></div>`;
+  const max = Math.max(1, ...s.weekly);
+  const streak = computeStreak(host);
+  const perUser = Object.entries(s.per_user || {})
+    .filter(([id]) => id !== "__unassigned__")
+    .map(([id, u]) => `
+      <div class="stat-user">
+        <span class="avatar" style="background:${avatarColor(id)}">${esc(initials(u.name))}</span>
+        <div class="stat-user-body">
+          <div class="stat-user-name">${esc(u.name)}</div>
+          <div class="stat-user-sub">${u.last_7} done this week · ${u.streak}🔥 streak</div>
+        </div>
+        <div class="stat-user-big">${u.total}</div>
+      </div>`)
+    .join("");
+
+  return `
+    <div class="stat-cards">
+      <div class="stat-card"><div class="stat-num">${s.total_open}</div><div class="stat-label">open</div></div>
+      <div class="stat-card ${s.overdue ? "stat-warn" : ""}"><div class="stat-num">${s.overdue}</div><div class="stat-label">overdue</div></div>
+      <div class="stat-card"><div class="stat-num">${s.total_completed}</div><div class="stat-label">done all-time</div></div>
+      <div class="stat-card"><div class="stat-num">${streak}🔥</div><div class="stat-label">day streak</div></div>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-card-title"><ha-icon icon="mdi:chart-column"></ha-icon> Last 8 weeks</div>
+      <div class="bars">
+        ${s.weekly.map((v, i) => `
+          <div class="bar-col" title="${s.week_labels[i]}: ${v} done">
+            <div class="bar-val">${v || ""}</div>
+            <div class="bar" style="height:${Math.round((v / max) * 92)}px"></div>
+            <div class="bar-label">${esc(s.week_labels[i])}</div>
+          </div>`).join("")}
+      </div>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-card-title"><ha-icon icon="mdi:account-group-outline"></ha-icon> By person</div>
+      ${perUser || '<div class="hint">No users yet</div>'}
+    </div>`;
+}
+
+function computeStreak(host) {
+  const days = new Set(
+    host._tasks.filter((t) => t.status === "completed" && t.completed_at).map((t) => t.completed_at.slice(0, 10))
+  );
+  let streak = 0;
+  const cursor = new Date();
+  // today doesn't break the streak if nothing done yet
+  if (!days.has(localDayKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+  while (days.has(localDayKey(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+/* ------------------------------------------------------------------ */
+/* Settings                                                           */
+/* ------------------------------------------------------------------ */
+
+export function renderSettings(host) {
+  const s = host._settings || {};
+  const devices = host._devices || [];
+  const defaultRem = s.default_reminders || [];
+  const map = s.notify_devices || {};
+  return `
+    <div class="panel-card">
+      <div class="panel-card-title"><ha-icon icon="mdi:bell-outline"></ha-icon> Default reminders</div>
+      <div class="hint">Pre-selected on every new task with a due time.</div>
+      <div class="chips wrap-chips">
+        ${Object.entries(REMINDER_LABELS).map(([mins, label]) => `
+          <button class="chip chip-sm ${defaultRem.includes(Number(mins)) ? "chip-active" : ""}"
+            data-action="default-reminder" data-mins="${mins}">${label}</button>`).join("")}
+      </div>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-card-title"><ha-icon icon="mdi:cellphone-link"></ha-icon> Notification devices</div>
+      ${devices.length === 0
+        ? '<div class="hint">No mobile_app devices found. Install the HA Companion app to get push reminders.</div>'
+        : devices
+            .map((dev) => `
+              <div class="device-row">
+                <ha-icon icon="mdi:cellphone"></ha-icon> ${esc(dev.name)}
+                <select class="device-user" data-role="device-user" data-device="${esc(dev.id)}">
+                  <option value="">— unmapped —</option>
+                  ${host._users.map((u) => `<option value="${u.id}" ${map[dev.id] === u.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}
+                </select>
+              </div>`)
+            .join("")}
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-card-title"><ha-icon icon="mdi:calendar-clock-outline"></ha-icon> Daily digest</div>
+      <div class="digest-row">
+        <label class="switch">
+          <input type="checkbox" data-role="digest-enabled" ${s.digest_enabled ? "checked" : ""} data-action="digest-toggle" />
+          <span class="slider"></span>
+        </label>
+        <span class="hint">Each morning, send today’s tasks to every device owner.</span>
+      </div>
+      <div class="digest-row">
+        <label>at</label>
+        <input type="time" value="${esc(s.digest_time || "08:00")}" data-role="digest-time" />
+      </div>
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-card-title"><ha-icon icon="mdi:information-outline"></ha-icon> About</div>
+      <div class="hint">Tasks ${esc(host._version || "")} — shared household to-dos.<br/>
+      Quick-add: <code>call mum at 4pm !high @partner ~Errands</code></div>
+    </div>`;
+}

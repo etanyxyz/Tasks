@@ -1,0 +1,31 @@
+{
+  "title": "Tasks",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Tasks",
+        "description": "Set up the shared Tasks to-do list. After setup, open **Tasks** in the sidebar. Notification devices and more settings are available in the panel's Settings screen."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Tasks is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Tasks settings",
+        "description": "Per-user notification devices are mapped in the Tasks panel's Settings screen.",
+        "data": {
+          "default_reminders": "Default reminders for new tasks with a due date",
+          "digest_enabled": "Daily digest notification",
+          "digest_time": "Digest time (HH:MM)",
+          "history_retention_days": "Keep completed history (days, 0 = forever)"
+        }
+      }
+    },
+    "abort": {
+      "not_set_up": "Tasks is not set up."
+    }
+  }
+}

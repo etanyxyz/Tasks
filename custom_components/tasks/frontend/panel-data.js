@@ -1,0 +1,128 @@
+/**
+ * Data mixin: WebSocket plumbing, local state copy, live subscription.
+ * The backend pushes the FULL state on every mutation; mutations are applied
+ * optimistically first and reconciled by the push.
+ */
+export function dataMixin(Base) {
+  return class extends Base {
+    _initData() {
+      if (this._dataInit) return;
+      this._dataInit = true;
+      this._lists = [];
+      this._tasks = [];
+      this._settings = {};
+      this._users = [];
+      this._stats = null;
+      this._subscribed = false;
+      this._pending = 0; // in-flight mutations: ignore pushes until settled
+      this._refreshQueued = false;
+    }
+
+    _conn() {
+      return this._hass && this._hass.connection;
+    }
+
+    async _api(type, payload = {}) {
+      return this._conn().sendMessagePromise({ type, ...payload });
+    }
+
+    /** Run a mutation with optimistic UI: apply locally, send, reconcile. */
+    async _mutate(localPatch, command, payload) {
+      this._initData();
+      this._pending += 1;
+      try {
+        localPatch();
+        this._render();
+        await this._api(command, payload);
+      } catch (err) {
+        console.error("[tasks] mutation failed", command, err);
+      } finally {
+        this._pending -= 1;
+        this._refresh();
+      }
+    }
+
+    _refresh() {
+      // coalesce refreshes: pull full state once the queue settles
+      if (this._refreshQueued || this._pending > 0) return;
+      this._refreshQueued = true;
+      setTimeout(async () => {
+        this._refreshQueued = false;
+        if (this._pending > 0) return;
+        try {
+          const state = await this._api("tasks/state");
+          this._applyState(state);
+        } catch (err) {
+          console.error("[tasks] refresh failed", err);
+        }
+      }, 120);
+    }
+
+    _applyState(state) {
+      if (!state) return;
+      this._lists = state.lists;
+      this._tasks = state.tasks;
+      this._settings = state.settings;
+      this._users = state.users;
+      this._render();
+    }
+
+    async _startSubscription() {
+      this._initData();
+      if (this._subscribed || !this._hass) return;
+      this._subscribed = true;
+      try {
+        if (this._unsub) this._unsub();
+        this._unsub = await this._conn().subscribeMessage(
+          (msg) => {
+            if (this._pending === 0) this._applyState(msg);
+          },
+          { type: "tasks/subscribe" }
+        );
+      } catch (err) {
+        this._subscribed = false;
+        console.error("[tasks] subscribe failed", err);
+      }
+    }
+
+    _stopSubscription() {
+      if (this._unsub) {
+        this._unsub();
+        this._unsub = null;
+      }
+      this._subscribed = false;
+    }
+
+    async _loadStats() {
+      this._stats = await this._api("tasks/stats");
+    }
+
+    // ---- lookups ----
+    get _openTasks() {
+      return this._tasks.filter((t) => t.status === "open");
+    }
+    get _completedTasks() {
+      return this._tasks
+        .filter((t) => t.status === "completed")
+        .sort((a, b) => (b.completed_at || "").localeCompare(a.completed_at || ""));
+    }
+    _listById(id) {
+      return this._lists.find((l) => l.id === id) || null;
+    }
+    _taskById(id) {
+      return this._tasks.find((t) => t.id === id) || null;
+    }
+    _userById(id) {
+      return this._users.find((u) => u.id === id) || null;
+    }
+    get _userId() {
+      return this._hass?.user?.id || null;
+    }
+
+    /** Tasks the current user can see as "mine" (owns or unassigned). */
+    _isMine(task) {
+      const uid = this._userId;
+      return !task.owners.length || (uid && task.owners.includes(uid));
+    }
+  };
+}

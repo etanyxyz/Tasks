@@ -1,0 +1,114 @@
+"""Small model helpers for the Tasks integration.
+
+The store payload is plain JSON dicts (lists, tasks, settings); this module
+provides id/time helpers and field normalisation shared by crud.py, the
+WebSocket layer and the reminder scheduler.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
+
+from .const import DATE_ONLY_ANCHOR, DEFAULT_PRIORITY, PRIORITIES, RECURRENCE_TYPES
+
+
+def new_id() -> str:
+    """Return a short unique id."""
+    return uuid.uuid4().hex[:12]
+
+
+def now_iso() -> str:
+    """Current UTC time as an ISO string."""
+    return dt_util.utcnow().isoformat()
+
+
+def parse_due(task: dict[str, Any], hass: HomeAssistant) -> datetime | None:
+    """Return the task's due moment as an aware local datetime.
+
+    ``due_date`` is a local ``YYYY-MM-DD`` string; ``due_time`` an optional
+    local ``HH:MM``. Date-only tasks anchor at DATE_ONLY_ANCHOR (09:00).
+    """
+    due_date = task.get("due_date")
+    if not due_date:
+        return None
+    try:
+        day = date.fromisoformat(due_date)
+    except ValueError:
+        return None
+    time_str = task.get("due_time") or DATE_ONLY_ANCHOR
+    try:
+        hour, minute = (int(part) for part in time_str.split(":")[:2])
+    except (ValueError, AttributeError):
+        hour, minute = 9, 0
+    tz = dt_util.get_time_zone(hass.config.time_zone)
+    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=tz)
+
+
+def normalise_priority(value: Any) -> str:
+    """Return a valid priority string."""
+    return value if value in PRIORITIES else DEFAULT_PRIORITY
+
+
+def normalise_recurrence(value: Any) -> dict[str, Any] | None:
+    """Validate/normalise a recurrence rule dict, or None."""
+    if not isinstance(value, dict):
+        return None
+    rtype = value.get("type")
+    if rtype not in RECURRENCE_TYPES:
+        return None
+    rule: dict[str, Any] = {"type": rtype}
+    if rtype == "interval":
+        try:
+            rule["interval"] = max(1, int(value.get("interval", 1)))
+        except (TypeError, ValueError):
+            rule["interval"] = 1
+    if rtype == "weekdays":
+        days = value.get("weekdays") or []
+        rule["weekdays"] = sorted(
+            {int(d) for d in days if isinstance(d, (int, float)) and 0 <= int(d) <= 6}
+        )
+        if not rule["weekdays"]:
+            return None
+    return rule
+
+
+def next_occurrence(
+    rule: dict[str, Any], base: datetime, hass: HomeAssistant
+) -> datetime:
+    """Return the next due moment after ``base`` for a recurrence rule."""
+    rtype = rule["type"]
+    if rtype == "daily":
+        return base + timedelta(days=1)
+    if rtype == "interval":
+        return base + timedelta(days=rule.get("interval", 1))
+    if rtype == "weekly":
+        return base + timedelta(weeks=1)
+    if rtype == "monthly":
+        month = base.month + 1
+        year = base.year + (month - 1) // 12
+        month = (month - 1) % 12 + 1
+        day = min(base.day, _days_in_month(year, month))
+        return base.replace(year=year, month=month, day=day)
+    # weekdays: next listed weekday strictly after base
+    days = rule.get("weekdays") or [base.weekday()]
+    for offset in range(1, 8):
+        candidate = base + timedelta(days=offset)
+        if candidate.weekday() in days:
+            return candidate
+    return base + timedelta(days=1)
+
+
+def _days_in_month(year: int, month: int) -> int:
+    """Return the number of days in a month."""
+    if month == 12:
+        return 31
+    return (date(year, month + 1, 1) - date(year, month, 1)).days
+
+
+def local_day(hass: HomeAssistant, moment: datetime | None = None) -> date:
+    """Return the local calendar day of a moment (default: now)."""
+    return dt_util.as_local(moment or dt_util.utcnow()).date()

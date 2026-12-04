@@ -1,0 +1,118 @@
+add_task:
+  name: Add task
+  description: >-
+    Add a task to a list. Use "text" for quick-add parsing
+    (e.g. "bins tomorrow 5pm @partner #home !high ~Errands"),
+    or "title" plus explicit fields.
+  fields:
+    list:
+      name: List
+      description: List name (defaults to the first list).
+      example: Home
+      selector:
+        text:
+    title:
+      name: Title
+      description: Task title (ignored when "text" is given).
+      example: Take out the bins
+      selector:
+        text:
+    text:
+      name: Quick-add text
+      description: Natural language task with optional @owner, #tag, !priority, ~list and date/time phrases.
+      example: bins tomorrow 5pm @partner
+      selector:
+        text:
+    due_date:
+      name: Due date
+      description: Local due date (YYYY-MM-DD).
+      example: "2026-12-05"
+      selector:
+        text:
+    due_time:
+      name: Due time
+      description: Local due time (HH:MM); omit for a date-only task.
+      example: "17:00"
+      selector:
+        text:
+    owner:
+      name: Owner
+      description: Home Assistant user name (or unambiguous prefix).
+      example: etany
+      selector:
+        text:
+    priority:
+      name: Priority
+      selector:
+        select:
+          options:
+            - low
+            - normal
+            - high
+            - urgent
+    icon:
+      name: Icon
+      description: MDI icon, e.g. mdi:trash-can-outline.
+      selector:
+        icon:
+    notes:
+      name: Notes
+      selector:
+        text:
+          multiline: true
+
+complete_task:
+  name: Complete task
+  description: Complete an open task by title or id. Recurring tasks spawn their next occurrence.
+  fields:
+    task:
+      name: Task
+      description: Task title (case-insensitive) or id.
+      required: true
+      example: Take out the bins
+      selector:
+        text:
+    list:
+      name: List
+      description: Restrict title matching to this list.
+      selector:
+        text:
+
+snooze_task:
+  name: Snooze task
+  description: Snooze a task's reminders.
+  fields:
+    task:
+      name: Task
+      description: Task title or id.
+      required: true
+      selector:
+        text:
+    minutes:
+      name: Minutes
+      description: Minutes from now (default 60).
+      default: 60
+      selector:
+        number:
+          min: 1
+          max: 10080
+          unit_of_measurement: min
+
+list_tasks:
+  name: List tasks
+  description: Return open tasks (for Assist voice responses and automations).
+  fields:
+    filter:
+      name: Filter
+      default: today
+      selector:
+        select:
+          options:
+            - all
+            - today
+            - overdue
+    list:
+      name: List
+      description: Restrict to this list name.
+      selector:
+        text:
