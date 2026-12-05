@@ -2,15 +2,15 @@
  * TasksPanel — root custom element for the HA sidebar panel.
  * Vanilla JS, mixin-composed: data (WS + live subscription) and actions.
  */
-import { dataMixin } from "./panel-data.js?v=0.1.16";
-import { attachActions } from "./panel-actions.js?v=0.1.16";
-import { esc } from "./panel-util.js?v=0.1.16";
+import { dataMixin } from "./panel-data.js?v=0.1.19";
+import { attachActions } from "./panel-actions.js?v=0.1.19";
+import { esc } from "./panel-util.js?v=0.1.19";
 import {
   renderTopbar, renderFilterBar, renderTaskSection,
   filterAndSortTasks, renderListsHome, renderListEditorForm, refreshCountdowns,
-} from "./panel-view.js?v=0.1.16";
-import { renderTaskEditor } from "./panel-editor.js?v=0.1.16";
-import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.16";
+} from "./panel-view.js?v=0.1.19";
+import { renderTaskEditor } from "./panel-editor.js?v=0.1.19";
+import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.19";
 
 const BASE = class extends HTMLElement {
   /** HA panel_custom assigns hass/narrow/panel/route as element properties. */
@@ -27,6 +27,8 @@ const BASE = class extends HTMLElement {
       this._openListId = null;
       this._devices = [];
       this._history = [];
+      this._actionSheet = null;
+      this._snackbar = null;
       this._initData();
       this._boot();
     }
@@ -119,6 +121,7 @@ const BASE = class extends HTMLElement {
     this._suppressScrollRestore = false;
     const body = this._viewBody();
     const sheet = this._draft ? this._sheet() : "";
+    const actions = this._actionSheet ? this._actionSheetHtml() : "";
     this.shadowRoot.innerHTML = `
       <link rel="stylesheet" href="${window.tasksPanelCssUrl || "/tasks-assets/panel.css"}" />
       <div class="app ${this._draft ? "sheet-open" : ""}">
@@ -127,14 +130,19 @@ const BASE = class extends HTMLElement {
         ${this._fab()}
         <nav class="bottomnav">${this._navItems()}</nav>
         ${sheet}
+        ${actions}
+        ${this._snackbar ? `<div class="snackbar ${this._snackbar.celebrate ? "snack-pop" : ""}">${this._snackbar.celebrate ? '<span class="snack-burst"><i></i><i></i><i></i><i></i><i></i><i></i></span>' : ""}${esc(this._snackbar.text)}<button data-action="snackbar-undo">Undo</button></div>` : ""}
       </div>`;
     this._fitHeight();
     if (keepTop) {
       const app = this.shadowRoot.querySelector(".app");
       if (app) app.scrollTop = keepTop;
     }
-    if (this._draft) {
-      const input = this.shadowRoot.querySelector('[data-role="title"]');
+    // focus the title only when a sheet first opens — never on re-renders
+    // (that kept popping the mobile keyboard while adding steps etc.)
+    if (this._draft && this._focusNew) {
+      this._focusNew = false;
+      const input = this.shadowRoot.querySelector('[data-role="title"], [data-role="list-name"]');
       if (input && !this._draft.id) input.focus();
     }
   }
@@ -160,7 +168,13 @@ const BASE = class extends HTMLElement {
     } else if (this._view === "list") {
       this._view = "lists";
       this._openListId = null;
-    } else return;
+    } else {
+      // nowhere left to go inside Tasks — leave the panel like HA's own back
+      // button does; falls back to the default dashboard when history is empty.
+      if (window.history.length > 1) window.history.back();
+      else window.dispatchEvent(new CustomEvent("location-changed", { detail: { path: "/" } }));
+      return;
+    }
     this._suppressScrollRestore = true;
     this._render();
   }
@@ -206,7 +220,6 @@ const BASE = class extends HTMLElement {
         const tasks = filterAndSortTasks(this, this._tasks.filter((t) => t.list_id === list.id));
         return `
           <div class="view-head">
-            <button class="icon-btn" data-action="back" aria-label="Back"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
             <span class="view-title"><ha-icon icon="${esc(list.icon)}"></ha-icon> ${esc(list.name)}</span>
             <button class="icon-btn" data-action="edit-list" data-list="${list.id}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>
           </div>
@@ -232,6 +245,39 @@ const BASE = class extends HTMLElement {
       default:
         return "";
     }
+  }
+
+  /** Compact long-press action sheet for one task. */
+  _actionSheetHtml() {
+    const task = this._taskById(this._actionSheet);
+    if (!task) return "";
+    const date = new Date();
+    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const dueOpts = [["today", "Today"], ["tomorrow", "Tomorrow"], ["week", "+1 week"], ["clear", task.due_date ? "Clear due" : "No due"]];
+    return `
+      <div class="sheet-backdrop" data-action="sheet-close"></div>
+      <div class="sheet sheet-actions">
+        <div class="sa-title"><ha-icon icon="${esc(task.icon || "mdi:checkbox-blank-circle-outline")}"></ha-icon> ${esc(task.title)}</div>
+        <div class="sa-row"><label>Owner</label>
+          ${this._users.map((u) => `<button class="chip chip-sm ${task.owners.includes(u.id) ? "chip-active" : ""}"
+            data-action="sheet-owner" data-owner="${u.id}">${esc(u.name)}</button>`).join("")}
+        </div>
+        <div class="sa-row"><label>Priority</label>
+          ${[["low", "Low"], ["normal", "Normal"], ["high", "High"], ["urgent", "Urgent"]].map(([v, l]) =>
+            `<button class="chip chip-sm prio-opt prio-${v} ${task.priority === v ? "chip-active" : ""}"
+              data-action="sheet-prio" data-prio="${v}">${l}</button>`).join("")}
+        </div>
+        <div class="sa-row"><label>Due</label>
+          ${dueOpts.map(([v, l]) => `<button class="chip chip-sm" data-action="sheet-due" data-due="${v}" data-iso="${v === "today" ? iso(date) : v === "tomorrow" ? iso(new Date(date.getTime() + 864e5)) : v === "week" ? iso(new Date(date.getTime() + 7 * 864e5)) : ""}">${l}</button>`).join("")}
+        </div>
+        <div class="sa-foot">
+          <button class="btn danger" data-action="sheet-delete" aria-label="Delete task"><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>
+          <span class="flex-spacer"></span>
+          ${task.status === "open"
+            ? `<button class="btn primary" data-action="sheet-done"><ha-icon icon="mdi:check"></ha-icon> Done</button>`
+            : `<button class="btn" data-action="sheet-done"><ha-icon icon="mdi:arrow-u-left-top"></ha-icon> Reopen</button>`}
+        </div>
+      </div>`;
   }
 
   _sheet() {

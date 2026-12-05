@@ -70,3 +70,71 @@ function startDrag(host, grip, ev0) {
   grip.addEventListener("pointerup", onUp);
   grip.addEventListener("pointercancel", onUp);
 }
+
+/**
+ * Row gestures: swipe left to complete, long-press for the quick-action sheet.
+ * Vertical panning stays native (rows set touch-action: pan-y), so scrolling
+ * is unaffected.
+ */
+export function attachGestures(host, root) {
+  root.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType === "mouse") return; // gestures are touch/pen only
+    const row = ev.target.closest?.(".task");
+    if (!row) return;
+    // let buttons, ticks and drag handles inside the row keep their own meaning
+    if (ev.target !== row && ev.target.closest("button, .drag-handle")) return;
+    const startX = ev.clientX;
+    const startY = ev.clientY;
+    let mode = "pending"; // pending -> swipe | press
+    let dx = 0;
+    let done = false;
+
+    const timer = setTimeout(() => {
+      if (mode === "pending") {
+        mode = "pressed";
+        host._lastPress = Date.now(); // suppress the click that follows
+        if (navigator.vibrate) navigator.vibrate(8);
+        openActionSheet(host, row.dataset.task);
+      }
+    }, 480);
+
+    const onMove = (ev2) => {
+      dx = ev2.clientX - startX;
+      const dy = ev2.clientY - startY;
+      if (mode === "pending") {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { mode = "scroll"; clear(); }
+        else if (dx < -10) { mode = "swipe"; clear(); }
+        else return;
+      }
+      if (mode !== "swipe") return;
+      ev2.preventDefault();
+      const shift = Math.max(dx, -110);
+      row.style.transform = `translateX(${shift}px)`;
+      row.classList.toggle("swipe-arm", shift < -64);
+    };
+
+    const onUp = () => {
+      clear();
+      if (mode !== "swipe") return;
+      row.style.transform = "";
+      row.classList.remove("swipe-arm");
+      if (dx < -70 && !done) {
+        done = true;
+        host._lastSwipe = Date.now();
+        host._completeTask(row.dataset.task, true);
+      }
+    };
+
+    const clear = () => { clearTimeout(timer); };
+
+    row.addEventListener("pointermove", onMove);
+    row.addEventListener("pointerup", onUp);
+    row.addEventListener("pointercancel", onUp);
+    try { row.setPointerCapture(ev.pointerId); } catch { /* older engines */ }
+  });
+}
+
+function openActionSheet(host, taskId) {
+  host._actionSheet = taskId;
+  host._render();
+}

@@ -2,15 +2,16 @@
  * Action wiring: single delegated listener on the shadow root. Views render
  * data-action attributes; this module maps them to optimistic mutations.
  */
-import { esc, initials } from "./panel-util.js?v=0.1.16";
-import { newDraft, draftFromParse } from "./panel-editor.js?v=0.1.16";
-import { renderHistory } from "./panel-views2.js?v=0.1.16";
-import { searchIcons } from "./panel-icons.js?v=0.1.16";
-import { attachDrag } from "./panel-dnd.js?v=0.1.16";
+import { esc, initials, debounce } from "./panel-util.js?v=0.1.19";
+import { newDraft, draftFromParse, renderSmartPreviewOnly } from "./panel-editor.js?v=0.1.19";
+import { renderHistory } from "./panel-views2.js?v=0.1.19";
+import { pushRecentIcon } from "./panel-icons.js?v=0.1.19";
+import { attachDrag, attachGestures } from "./panel-dnd.js?v=0.1.19";
 
 export function attachActions(host) {
   const root = host.shadowRoot;
   attachDrag(host, root);
+  attachGestures(host, root);
 
   root.addEventListener("click", (ev) => {
     const el = ev.target.closest("[data-action]");
@@ -47,27 +48,25 @@ async function run(host, action, el, ev) {
       ev.stopPropagation();
       const task = host._taskById(el.dataset.task);
       if (!task) return;
-      const now = task.status !== "completed";
-      host._mutate(
-        () => {
-          task.status = now ? "completed" : "open";
-          task.completed_at = now ? new Date().toISOString() : null;
-        },
-        "tasks/complete",
-        { task_id: task.id, completed: now }
-      );
+      host._completeTask(task.id, task.status !== "completed");
       break;
     }
 
-    case "open-task":
-      if (Date.now() - (host._lastDrag || 0) < 300) break; // drag-release, not a tap
-      host._draft = newDraft(host, host._taskById(el.dataset.task));
+    case "open-task": {
+      const t = Date.now();
+      if (t - (host._lastDrag || 0) < 300 || t - (host._lastSwipe || 0) < 400 || t - (host._lastPress || 0) < 600) break;
+      const task = host._taskById(el.dataset.task);
+      if (!task) break;
+      host._draft = newDraft(host, task);
+      host._focusNew = true;
       host._render();
       break;
+    }
 
     case "new-task":
       host._parsePreview = null;
       host._draft = newDraft(host, null, el.dataset.list || host._currentListId());
+      host._focusNew = true;
       host._render();
       break;
 
@@ -138,23 +137,35 @@ async function run(host, action, el, ev) {
 
     case "icon-pick":
       host._draft.showIconPicker = !host._draft.showIconPicker;
-      if (host._draft.showIconPicker && !host._draft.iconResults.length) {
-        host._draft.iconResults = searchIcons("");
-      }
       host._render();
-      if (host._draft.showIconPicker) focusRole(host, "icon-query");
       break;
 
     case "icon-choose":
       host._draft.icon = el.dataset.icon;
       host._draft.showIconPicker = false;
+      pushRecentIcon(el.dataset.icon);
       host._render();
       break;
 
     case "draft-sub-toggle": {
-      const s = host._draft.subtasks[Number(el.dataset.index)];
+      const subs = host._draft.subtasks;
+      const s = subs[Number(el.dataset.index)];
       s.done = !s.done;
       host._render();
+      // last step ticked → small celebration on the step list
+      if (s.done && subs.length && subs.every((x) => x.done)) {
+        if (navigator.vibrate) navigator.vibrate([10, 40, 12]);
+        const rows = host.shadowRoot.querySelectorAll(".sub-row");
+        const anchor = rows[Math.min(Number(el.dataset.index) + 1, rows.length - 1)];
+        if (anchor) {
+          anchor.classList.add("sub-celebrate");
+          const burst = document.createElement("span");
+          burst.className = "mini-burst";
+          burst.innerHTML = "<i></i><i></i><i></i><i></i><i></i><i></i>";
+          anchor.appendChild(burst);
+          setTimeout(() => { anchor.classList.remove("sub-celebrate"); burst.remove(); }, 900);
+        }
+      }
       break;
     }
 
@@ -185,7 +196,7 @@ async function run(host, action, el, ev) {
       break;
 
     case "add-list":
-      host._draft = { mode: "list", id: null, name: "", icon: "mdi:format-list-checks", showIconPicker: false, iconQuery: "", iconResults: [], error: null };
+      host._draft = { mode: "list", id: null, name: "", icon: "mdi:format-list-checks", showIconPicker: false, error: null };
       host._render();
       break;
 
@@ -206,7 +217,7 @@ async function run(host, action, el, ev) {
       break;
 
     case "edit-list":
-      host._draft = { mode: "list", ...structuredClone(host._listById(el.dataset.list) || {}), showIconPicker: false, iconQuery: "", iconResults: [], error: null };
+      host._draft = { mode: "list", ...structuredClone(host._listById(el.dataset.list) || {}), showIconPicker: false, error: null };
       host._render();
       break;
 
@@ -259,6 +270,62 @@ async function run(host, action, el, ev) {
       host._render();
       break;
     }
+    /* ----- long-press action sheet ----- */
+    case "sheet-close":
+      host._actionSheet = null;
+      host._render();
+      break;
+
+    case "sheet-owner": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      const id = el.dataset.owner;
+      const owners = task.owners.includes(id) ? task.owners.filter((o) => o !== id) : [...task.owners, id];
+      host._mutate(() => { task.owners = owners; }, "tasks/update", { task_id: task.id, owners });
+      break;
+    }
+
+    case "sheet-prio": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      host._mutate(() => { task.priority = el.dataset.prio; }, "tasks/update", { task_id: task.id, priority: el.dataset.prio });
+      break;
+    }
+
+    case "sheet-due": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      const due = el.dataset.due === "clear" ? null : el.dataset.iso || null;
+      host._mutate(() => { task.due_date = due; }, "tasks/update", { task_id: task.id, due_date: due });
+      host._actionSheet = null;
+      host._render();
+      break;
+    }
+
+    case "sheet-done": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      host._actionSheet = null;
+      host._completeTask(task.id, task.status === "open");
+      break;
+    }
+
+    case "sheet-delete": {
+      const id = host._actionSheet;
+      const task = host._taskById(id);
+      if (!task) break;
+      host._actionSheet = null;
+      host._mutate(() => { host._tasks = host._tasks.filter((t) => t.id !== id); }, "tasks/delete", { ids: [id] });
+      break;
+    }
+
+    case "snackbar-undo": {
+      const snap = host._snackbar;
+      host._snackbar = null;
+      if (snap?.undo) snap.undo();
+      host._render();
+      break;
+    }
     default:
       break;
   }
@@ -271,6 +338,10 @@ async function run(host, action, el, ev) {
 function onInput(host, ev) {
   const role = ev.target.dataset.role;
   const v = ev.target.value;
+  if (role === "smart-input") {
+    previewSmart(host, v);
+    return;
+  }
   if (role === "search") {
     host._histSearch = v;
     const area = host.shadowRoot.querySelector('[data-role="hist-area"]');
@@ -289,11 +360,62 @@ function onInput(host, ev) {
       if (s) s.title = v;
       break;
     }
-    case "icon-query":
-      d.iconQuery = v;
-      d.iconResults = searchIcons(v);
-      updateIconGrid(host, d);
+    /* ----- long-press action sheet ----- */
+    case "sheet-close":
+      host._actionSheet = null;
+      host._render();
       break;
+
+    case "sheet-owner": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      const id = el.dataset.owner;
+      const owners = task.owners.includes(id) ? task.owners.filter((o) => o !== id) : [...task.owners, id];
+      host._mutate(() => { task.owners = owners; }, "tasks/update", { task_id: task.id, owners });
+      break;
+    }
+
+    case "sheet-prio": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      host._mutate(() => { task.priority = el.dataset.prio; }, "tasks/update", { task_id: task.id, priority: el.dataset.prio });
+      break;
+    }
+
+    case "sheet-due": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      const due = el.dataset.due === "clear" ? null : el.dataset.iso || null;
+      host._mutate(() => { task.due_date = due; }, "tasks/update", { task_id: task.id, due_date: due });
+      host._actionSheet = null;
+      host._render();
+      break;
+    }
+
+    case "sheet-done": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      host._actionSheet = null;
+      host._completeTask(task.id, task.status === "open");
+      break;
+    }
+
+    case "sheet-delete": {
+      const id = host._actionSheet;
+      const task = host._taskById(id);
+      if (!task) break;
+      host._actionSheet = null;
+      host._mutate(() => { host._tasks = host._tasks.filter((t) => t.id !== id); }, "tasks/delete", { ids: [id] });
+      break;
+    }
+
+    case "snackbar-undo": {
+      const snap = host._snackbar;
+      host._snackbar = null;
+      if (snap?.undo) snap.undo();
+      host._render();
+      break;
+    }
     default:
       break;
   }
@@ -330,6 +452,62 @@ function onChange(host, ev) {
     case "interval":
       d.recurrence = { ...(d.recurrence || {}), type: "interval", interval: Number(v) || 1 };
       break;
+    /* ----- long-press action sheet ----- */
+    case "sheet-close":
+      host._actionSheet = null;
+      host._render();
+      break;
+
+    case "sheet-owner": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      const id = el.dataset.owner;
+      const owners = task.owners.includes(id) ? task.owners.filter((o) => o !== id) : [...task.owners, id];
+      host._mutate(() => { task.owners = owners; }, "tasks/update", { task_id: task.id, owners });
+      break;
+    }
+
+    case "sheet-prio": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      host._mutate(() => { task.priority = el.dataset.prio; }, "tasks/update", { task_id: task.id, priority: el.dataset.prio });
+      break;
+    }
+
+    case "sheet-due": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      const due = el.dataset.due === "clear" ? null : el.dataset.iso || null;
+      host._mutate(() => { task.due_date = due; }, "tasks/update", { task_id: task.id, due_date: due });
+      host._actionSheet = null;
+      host._render();
+      break;
+    }
+
+    case "sheet-done": {
+      const task = host._taskById(host._actionSheet);
+      if (!task) break;
+      host._actionSheet = null;
+      host._completeTask(task.id, task.status === "open");
+      break;
+    }
+
+    case "sheet-delete": {
+      const id = host._actionSheet;
+      const task = host._taskById(id);
+      if (!task) break;
+      host._actionSheet = null;
+      host._mutate(() => { host._tasks = host._tasks.filter((t) => t.id !== id); }, "tasks/delete", { ids: [id] });
+      break;
+    }
+
+    case "snackbar-undo": {
+      const snap = host._snackbar;
+      host._snackbar = null;
+      if (snap?.undo) snap.undo();
+      host._render();
+      break;
+    }
     default:
       break;
   }
@@ -338,7 +516,8 @@ function onChange(host, ev) {
 function onKeydown(host, ev) {
   const role = ev.target.dataset.role;
   if (ev.key === "Escape") {
-    if (host._draft) { host._draft = null; host._parsePreview = null; host._render(); }
+    if (host._actionSheet) { host._actionSheet = null; host._render(); return; }
+    if (host._draft) { host._draft = null; host._render(); }
     return;
   }
   if (ev.key !== "Enter") return;
@@ -354,16 +533,43 @@ function onKeydown(host, ev) {
 }
 
 async function applySmart(host) {
+  const d = host._draft;
+  if (!d) return;
   const input = host.shadowRoot.querySelector('[data-role="smart-input"]');
   const text = (input?.value || "").trim();
-  if (!text || !host._draft) return;
+  if (!text) return;
   try {
-    const parsed = await host._api("tasks/parse", { text, list_id: host._draft.list_id || undefined });
-    draftFromParse(host._draft, parsed);
+    const parsed = d.smartPreview
+      && (d.smartPreviewText || text) === text
+      ? d.smartPreview
+      : await host._api("tasks/parse", { text, list_id: d.list_id || undefined });
+    draftFromParse(d, parsed);
+    d.smartPreview = null;
+    d.smartPreviewText = null;
     host._render();
   } catch (err) {
     console.error("[tasks] smart apply failed", err);
   }
+}
+
+const previewSmart = debounce(async (host, text) => {
+  const d = host._draft;
+  if (!d) return;
+  if (text.trim().length < 3) { d.smartPreview = null; clearSmartSlot(host); return; }
+  try {
+    const parsed = await host._api("tasks/parse", { text, list_id: d.list_id || undefined });
+    const live = host.shadowRoot.querySelector('[data-role="smart-input"]');
+    if (!live || live.value !== text) return; // stale
+    d.smartPreview = parsed;
+    d.smartPreviewText = text;
+    const slot = host.shadowRoot.querySelector('[data-role="smart-preview-slot"]');
+    if (slot) slot.innerHTML = renderSmartPreviewOnly(host, parsed);
+  } catch { /* preview is best-effort */ }
+}, 350);
+
+function clearSmartSlot(host) {
+  const slot = host.shadowRoot.querySelector('[data-role="smart-preview-slot"]');
+  if (slot) slot.innerHTML = "";
 }
 
 function addStep(host, el) {
@@ -454,10 +660,3 @@ function focusRole(host, role) {
   });
 }
 
-function updateIconGrid(host, d) {
-  const grid = host.shadowRoot.querySelector('[data-role="icon-grid"]');
-  if (!grid) return;
-  grid.innerHTML = d.iconResults
-    .map((icon) => `<button class="icon-cell ${d.icon === icon ? "icon-cell-on" : ""}" data-action="icon-choose" data-icon="${icon}"><ha-icon icon="${icon}"></ha-icon></button>`)
-    .join("");
-}

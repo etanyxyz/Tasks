@@ -6,6 +6,7 @@ WebSocket layer and the reminder scheduler.
 """
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -14,6 +15,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .const import DATE_ONLY_ANCHOR, DEFAULT_PRIORITY, PRIORITIES, RECURRENCE_TYPES
+
+# An icon id is "scheme:name" — name is lowercase alphanumerics with single
+# hyphens. Anything else (e.g. "mdi:x,keywords" leaked by an old picker bug)
+# is invalid and gets replaced by the fallback.
+_ICON_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$")
+
+
+def normalise_icon(value: Any, fallback: str = "mdi:checkbox-blank-circle-outline") -> str:
+    """Return a valid icon id, or the fallback for malformed input."""
+    icon = str(value or "").strip().lower()
+    return icon if _ICON_RE.match(icon) else fallback
 
 
 def new_id() -> str:

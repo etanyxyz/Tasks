@@ -94,6 +94,36 @@ export function dataMixin(Base) {
       this._subscribed = false;
     }
 
+    /** Complete/reopen a task with an undo snackbar (+ confetti when done). */
+    _completeTask(taskId, completed) {
+      const task = this._taskById(taskId);
+      if (!task || (task.status === "completed") === !!completed) return;
+      this._mutate(
+        () => {
+          task.status = completed ? "completed" : "open";
+          task.completed_at = completed ? new Date().toISOString() : null;
+        },
+        "tasks/complete",
+        { task_id: task.id, completed }
+      );
+      if (completed) {
+        this._snackbar = {
+          text: `Done — ${task.title}`,
+          celebrate: true,
+          undo: () => this._completeTask(taskId, false),
+        };
+        this._showSnackbar();
+      } else {
+        this._snackbar = null;
+      }
+      this._render();
+    }
+
+    _showSnackbar() {
+      clearTimeout(this._snackTimer);
+      this._snackTimer = setTimeout(() => { this._snackbar = null; this._render(); }, 4000);
+    }
+
     async _loadStats() {
       this._stats = await this._api("tasks/stats");
     }

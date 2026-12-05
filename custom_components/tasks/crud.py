@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from .models import (
     new_id,
     next_occurrence,
+    normalise_icon,
     normalise_priority,
     normalise_recurrence,
     now_iso,
@@ -52,7 +53,7 @@ class Crud:
         entry = {
             "id": new_id(),
             "name": name,
-            "icon": icon or "mdi:format-list-checks",
+            "icon": normalise_icon(icon, "mdi:format-list-checks"),
             "order": len(self.data["lists"]),
             "created_at": now_iso(),
         }
@@ -73,7 +74,7 @@ class Crud:
                 raise ValueError(f"a list named '{name}' already exists")
             entry["name"] = name
         if icon is not None:
-            entry["icon"] = icon
+            entry["icon"] = normalise_icon(icon)
         return entry
 
     def delete_list(self, list_id: str) -> None:
@@ -267,7 +268,7 @@ class Crud:
             if key == "notes":
                 entry["notes"] = str(value or "")
             elif key == "icon":
-                entry["icon"] = str(value or "") or "mdi:checkbox-blank-circle-outline"
+                entry["icon"] = normalise_icon(value)
             elif key == "owners":
                 entry["owners"] = [str(owner) for owner in (value or [])]
             elif key == "due_date":

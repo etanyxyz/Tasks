@@ -3,7 +3,8 @@
  * panel-actions.js via data-action attributes. `host` is the panel element
  * (data mixin provides state).
  */
-import { esc, dueLabel, timeLabel, isOverdue, isToday, initials, avatarColor, localDayKey, dueMoment, recLabel } from "./panel-util.js?v=0.1.16";
+import { esc, dueLabel, timeLabel, isOverdue, isToday, initials, avatarColor, localDayKey, dueMoment, recLabel } from "./panel-util.js?v=0.1.19";
+import { ALL_ICONS, recentIcons } from "./panel-icons.js?v=0.1.19";
 
 export const VIEWS = { today: "Today", lists: "Lists", history: "History", stats: "Stats", settings: "Settings" };
 
@@ -40,7 +41,7 @@ export function renderTopbar(host) {
   return `
     <header class="topbar">
       <div class="topbar-left">
-        ${host._history?.length ? `<button class="icon-btn back-btn" data-action="back" aria-label="Back"><ha-icon icon="mdi:arrow-left"></ha-icon></button>` : ""}
+        <button class="icon-btn back-btn" data-action="back" aria-label="Back"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
         <div>
           <div class="app-title"><ha-icon icon="mdi:format-list-checks"></ha-icon> Tasks</div>
           <div class="app-date">${esc(date)}</div>
@@ -274,10 +275,7 @@ export function renderListEditorForm(host, draft) {
       <div class="field"><label>Name</label>
         <input data-role="list-name" type="text" value="${esc(draft.name || "")}" placeholder="Home, Errands…" /></div>
       <div class="field"><label>Icon</label>
-        <div class="icon-pick-row">
-          <button class="icon-btn big" data-action="icon-pick"><ha-icon icon="${esc(draft.icon || "mdi:format-list-checks")}"></ha-icon></button>
-          <input data-role="icon-query" type="text" placeholder="Search icons…" value="${esc(draft.iconQuery || "")}" />
-        </div>
+        <button class="icon-btn big" data-action="icon-pick" aria-label="Choose icon"><ha-icon icon="${esc(draft.icon || "mdi:format-list-checks")}"></ha-icon></button>
         ${draft.showIconPicker ? renderIconGrid(host, draft) : ""}
       </div>
       ${draft.error ? `<div class="form-error">${esc(draft.error)}</div>` : ""}
@@ -291,9 +289,11 @@ export function renderListEditorForm(host, draft) {
 }
 
 export function renderIconGrid(host, draft) {
-  return `<div class="icon-grid" data-role="icon-grid">
-    ${(draft.iconResults || []).map((icon) => `
-      <button class="icon-cell ${draft.icon === icon ? "icon-cell-on" : ""}"
-        data-action="icon-choose" data-icon="${icon}"><ha-icon icon="${icon}"></ha-icon></button>`).join("")}
+  const cell = (icon) => `<button class="icon-cell ${draft.icon === icon ? "icon-cell-on" : ""}"
+      data-action="icon-choose" data-icon="${icon}"><ha-icon icon="${icon}"></ha-icon></button>`;
+  const recents = recentIcons();
+  return `<div class="icon-grid icon-scroll" data-role="icon-grid">
+    ${recents.length ? `<div class="icon-sec">Recently used</div>${recents.map(cell).join("")}<div class="icon-sec">All icons</div>` : ""}
+    ${ALL_ICONS.map(cell).join("")}
   </div>`;
 }

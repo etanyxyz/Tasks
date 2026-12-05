@@ -21,7 +21,7 @@ from .const import (
     default_data,
 )
 from .crud import Crud
-from .models import new_id, now_iso
+from .models import new_id, normalise_icon, now_iso
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -95,6 +95,18 @@ class TasksStore(Crud):
         if version < STORAGE_VERSION:
             self._data["version"] = STORAGE_VERSION
             changed = True
+        # Repair icon values corrupted by the old searchIcons() bug, which
+        # leaked "icon,keywords" pairs into stored data.
+        for task in self._data.get("tasks", []):
+            icon = task.get("icon")
+            if icon and icon != normalise_icon(icon):
+                task["icon"] = normalise_icon(icon)
+                changed = True
+        for lst in self._data.get("lists", []):
+            icon = lst.get("icon")
+            if icon and icon != normalise_icon(icon, "mdi:format-list-checks"):
+                lst["icon"] = normalise_icon(icon, "mdi:format-list-checks")
+                changed = True
         # Fill any settings keys added since the payload was written.
         settings = self._data.setdefault("settings", {})
         for key, value in DEFAULT_SETTINGS.items():

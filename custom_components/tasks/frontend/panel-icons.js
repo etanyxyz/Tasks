@@ -260,3 +260,22 @@ export function searchIcons(query, limit = 60) {
   scored.sort((a, b) => b[1] - a[1]);
   return scored.slice(0, limit).map(([icon]) => icon);
 }
+
+/** Flat list of every curated icon, for the scrollable picker. */
+export const ALL_ICONS = ICONS.map(([icon]) => icon);
+
+const RECENT_KEY = "tasks.recentIcons";
+
+export function recentIcons() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((i) => ALL_ICONS.includes(i)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function pushRecentIcon(icon) {
+  const list = [icon, ...recentIcons().filter((i) => i !== icon)].slice(0, 12);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+}

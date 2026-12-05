@@ -2,8 +2,35 @@
  * Task editor sheet builder (also used for the list editor via panel-view).
  * Draft fields mirror the backend task shape; strings are local wall-clock.
  */
-import { esc, initials, avatarColor, addDays, localDayKey } from "./panel-util.js?v=0.1.16";
-import { REMINDER_LABELS, renderIconGrid } from "./panel-view.js?v=0.1.16";
+import { esc, initials, avatarColor, addDays, localDayKey, recLabel } from "./panel-util.js?v=0.1.19";
+import { REMINDER_LABELS, renderIconGrid } from "./panel-view.js?v=0.1.19";
+
+/** Chips showing what the smart text parsed; tap the bar to apply. */
+export function renderSmartPreviewOnly(host, p) {
+  return renderSmartPreview(host, p);
+}
+
+function renderSmartPreview(host, p) {
+  const bits = [];
+  if (p.due_date) {
+    const today = localDayKey(new Date());
+    const tmr = new Date(); tmr.setDate(tmr.getDate() + 1);
+    const label = p.due_date === today ? "today" : p.due_date === localDayKey(tmr) ? "tomorrow" : p.due_date;
+    bits.push(`<span class="mini due"><ha-icon icon="mdi:calendar"></ha-icon> ${esc(label)}${p.due_time ? ` ${esc(p.due_time)}` : ""}</span>`);
+  }
+  for (const owner of p.owners || []) {
+    const u = host._users.find((x) => x.id === owner);
+    bits.push(`<span class="mini owner"><span class="avatar avatar-xs" style="background:${avatarColor(owner)}">${esc(initials(u?.name || owner))}</span> ${esc(u?.name || "User")}</span>`);
+  }
+  if (p.priority && p.priority !== "normal") bits.push(`<span class="mini prio prio-${esc(p.priority)}">${esc(p.priority)}</span>`);
+  if (p.recurrence) bits.push(`<span class="mini rec"><ha-icon icon="mdi:repeat"></ha-icon> ${esc(recLabel(p.recurrence))}</span>`);
+  if (p.list_id) {
+    const l = host._lists.find((x) => x.id === p.list_id);
+    if (l) bits.push(`<span class="mini list-mini"><ha-icon icon="${esc(l.icon)}"></ha-icon> ${esc(l.name)}</span>`);
+  }
+  if (!bits.length) return "";
+  return `<div class="smart-preview" data-action="smart-apply">${bits.join("")}<span class="sp-apply">tap to apply</span></div>`;
+}
 
 const PRIORITY_OPTS = [
   ["low", "Low"], ["normal", "Normal"], ["high", "High"], ["urgent", "Urgent"],
@@ -24,8 +51,7 @@ export function newDraft(host, taskOrList = null, listId = null) {
       due_time: taskOrList.due_time || null, reminders: [...(taskOrList.reminders || [])],
       recurrence: taskOrList.recurrence || null, priority: taskOrList.priority || "normal",
       subtasks: (taskOrList.subtasks || []).map((s) => ({ ...s })),
-      subInput: "", showReminders: false, showIconPicker: false, iconQuery: "",
-      iconResults: [], error: null,
+      subInput: "", showReminders: false, showIconPicker: false, smartPreview: null, error: null,
     };
   }
   return {
@@ -34,8 +60,7 @@ export function newDraft(host, taskOrList = null, listId = null) {
     due_date: null, due_time: null,
     reminders: [...(host._settings?.default_reminders || [])],
     recurrence: null, priority: "normal", subtasks: [],
-    subInput: "", showReminders: false, showIconPicker: false, iconQuery: "",
-    iconResults: [], error: null,
+    subInput: "", showReminders: false, showIconPicker: false, smartPreview: null, error: null,
   };
 }
 
@@ -70,7 +95,8 @@ export function renderTaskEditor(host, draft) {
         <input data-role="smart-input" type="text" enterkeyhint="done"
           placeholder="Fill fields from text…  e.g. bins tomorrow 5pm ~Shopping !high" />
         <button class="icon-btn" data-action="smart-apply" aria-label="Fill from text"><ha-icon icon="mdi:arrow-right"></ha-icon></button>
-      </div>` : ""}
+      </div>
+      <div data-role="smart-preview-slot">${draft.smartPreview ? renderSmartPreview(host, draft.smartPreview) : ""}</div>` : ""}
 
       <div class="field-row">
         <div class="field grow"><label>List</label>
@@ -87,10 +113,7 @@ export function renderTaskEditor(host, draft) {
         </div>
       </div>
       ${draft.showIconPicker ? `
-        <div class="field icon-picker-field">
-          <input data-role="icon-query" type="text" placeholder="Search icons…" value="${esc(draft.iconQuery || "")}" />
-          ${renderIconGrid(host, draft)}
-        </div>` : ""}
+        <div class="field icon-picker-field">${renderIconGrid(host, draft)}</div>` : ""}
 
       <div class="field chips-row"><label>Owner</label>
         ${host._users.map((u) => `
