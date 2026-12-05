@@ -2,8 +2,8 @@
  * Task editor sheet builder (also used for the list editor via panel-view).
  * Draft fields mirror the backend task shape; strings are local wall-clock.
  */
-import { esc, initials, avatarColor, addDays, localDayKey } from "./panel-util.js?v=0.1.10";
-import { REMINDER_LABELS, renderIconGrid } from "./panel-view.js?v=0.1.10";
+import { esc, initials, avatarColor, addDays, localDayKey } from "./panel-util.js?v=0.1.13";
+import { REMINDER_LABELS, renderIconGrid } from "./panel-view.js?v=0.1.13";
 
 const PRIORITY_OPTS = [
   ["low", "Low"], ["normal", "Normal"], ["high", "High"], ["urgent", "Urgent"],
@@ -47,6 +47,7 @@ export function draftFromParse(draft, parsed) {
   if (parsed.tags?.length) draft.tags = parsed.tags;
   if (parsed.priority) draft.priority = parsed.priority;
   if (parsed.list_id) draft.list_id = parsed.list_id;
+  if (parsed.recurrence) draft.recurrence = parsed.recurrence;
   return draft;
 }
 

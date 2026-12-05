@@ -61,11 +61,13 @@ def normalise_recurrence(value: Any) -> dict[str, Any] | None:
     if rtype not in RECURRENCE_TYPES:
         return None
     rule: dict[str, Any] = {"type": rtype}
-    if rtype == "interval":
+    if rtype in ("interval", "weekly", "monthly"):
         try:
             rule["interval"] = max(1, int(value.get("interval", 1)))
         except (TypeError, ValueError):
             rule["interval"] = 1
+    if rtype == "interval" and rule["interval"] == 1:
+        rule["type"] = "daily"  # every 1 day == daily
     if rtype == "weekdays":
         days = value.get("weekdays") or []
         rule["weekdays"] = sorted(
@@ -86,9 +88,10 @@ def next_occurrence(
     if rtype == "interval":
         return base + timedelta(days=rule.get("interval", 1))
     if rtype == "weekly":
-        return base + timedelta(weeks=1)
+        return base + timedelta(weeks=int(rule.get("interval", 1) or 1))
     if rtype == "monthly":
-        month = base.month + 1
+        step = int(rule.get("interval", 1) or 1)
+        month = base.month + step
         year = base.year + (month - 1) // 12
         month = (month - 1) % 12 + 1
         day = min(base.day, _days_in_month(year, month))

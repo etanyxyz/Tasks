@@ -2,12 +2,12 @@
  * Action wiring: single delegated listener on the shadow root. Views render
  * data-action attributes; this module maps them to optimistic mutations.
  */
-import { esc, debounce, initials } from "./panel-util.js?v=0.1.10";
-import { newDraft, draftFromParse } from "./panel-editor.js?v=0.1.10";
-import { renderParsePreviewOnly } from "./panel-view.js?v=0.1.10";
-import { renderHistory } from "./panel-views2.js?v=0.1.10";
-import { searchIcons } from "./panel-icons.js?v=0.1.10";
-import { attachDrag } from "./panel-dnd.js?v=0.1.10";
+import { esc, debounce, initials } from "./panel-util.js?v=0.1.13";
+import { newDraft, draftFromParse } from "./panel-editor.js?v=0.1.13";
+import { renderParsePreviewOnly } from "./panel-view.js?v=0.1.13";
+import { renderHistory } from "./panel-views2.js?v=0.1.13";
+import { searchIcons } from "./panel-icons.js?v=0.1.13";
+import { attachDrag } from "./panel-dnd.js?v=0.1.13";
 
 export function attachActions(host) {
   const root = host.shadowRoot;
@@ -388,13 +388,14 @@ async function submitQuickAdd(host) {
           due_date: parsed.due_date || null, due_time: parsed.due_time || null,
           priority: parsed.priority || "normal", owners: parsed.owners || [],
           tags: parsed.tags || [], reminders: host._settings?.default_reminders || [],
-          subtasks: [], icon: "mdi:checkbox-blank-circle-outline", notes: "", recurrence: null, order: 0,
+          subtasks: [], icon: "mdi:checkbox-blank-circle-outline", notes: "", recurrence: parsed.recurrence || null, order: 0,
         }];
       },
       "tasks/add",
       {
         list_id: listId, title: parsed.title || text, due_date: parsed.due_date, due_time: parsed.due_time,
         priority: parsed.priority, owners: parsed.owners, tags: parsed.tags,
+        recurrence: parsed.recurrence,
         reminders: (host._settings?.default_reminders || []).length ? host._settings.default_reminders : undefined,
       }
     );

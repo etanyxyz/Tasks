@@ -1,7 +1,7 @@
 {
   "domain": "tasks",
   "name": "Tasks",
-  "version": "0.1.0",
+  "version": "0.1.10",
   "documentation": "https://github.com/etanyxyz/Tasks",
   "issue_tracker": "https://github.com/etanyxyz/Tasks/issues",
   "codeowners": ["@etanyxyz"],
@@ -9,7 +9,6 @@
   "single_config_entry": true,
   "integration_type": "service",
   "iot_class": "calculated",
-  "quality_scale": "bronze",
   "dependencies": ["http", "frontend", "panel_custom"],
   "requirements": ["parsedatetime==2.6"]
 }

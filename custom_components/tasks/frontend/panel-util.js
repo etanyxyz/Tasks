@@ -111,3 +111,20 @@ export function addDays(isoDate, n) {
   d.setDate(d.getDate() + n);
   return localDayKey(d);
 }
+
+/* Recurrence rule → short human label (quick-add preview + editor). */
+const REC_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export function recLabel(r) {
+  if (!r) return "";
+  switch (r.type) {
+    case "daily": return "daily";
+    case "weekly": return r.interval > 1 ? `every ${r.interval} weeks` : "weekly";
+    case "monthly": return r.interval > 1 ? `every ${r.interval} months` : "monthly";
+    case "interval": return r.interval > 1 ? `every ${r.interval} days` : "daily";
+    case "weekdays": {
+      const days = (r.weekdays || []).map((d) => REC_DAYS[d]).filter(Boolean);
+      return days.length ? days.join(", ") : "weekdays";
+    }
+    default: return r.type || "";
+  }
+}

@@ -1,8 +1,8 @@
 /**
  * History, Stats and Settings view bodies.
  */
-import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.10";
-import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.10";
+import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.13";
+import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.13";
 
 /* ------------------------------------------------------------------ */
 /* History                                                            */

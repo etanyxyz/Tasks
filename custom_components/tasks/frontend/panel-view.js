@@ -3,7 +3,7 @@
  * panel-actions.js via data-action attributes. `host` is the panel element
  * (data mixin provides state).
  */
-import { esc, dueLabel, timeLabel, isOverdue, isToday, initials, avatarColor, localDayKey, dueMoment } from "./panel-util.js?v=0.1.10";
+import { esc, dueLabel, timeLabel, isOverdue, isToday, initials, avatarColor, localDayKey, dueMoment, recLabel } from "./panel-util.js?v=0.1.13";
 
 export const VIEWS = { today: "Today", lists: "Lists", history: "History", stats: "Stats", settings: "Settings" };
 
@@ -74,6 +74,7 @@ function renderParsePreview(host, p) {
   }
   for (const tag of p.tags || []) bits.push(`<span class="mini tag">#${esc(tag)}</span>`);
   if (p.priority && p.priority !== "normal") bits.push(`<span class="mini prio prio-${esc(p.priority)}">${esc(p.priority)}</span>`);
+  if (p.recurrence) bits.push(`<span class="mini rec"><ha-icon icon="mdi:repeat"></ha-icon> ${esc(recLabel(p.recurrence))}</span>`);
   if (p.list_id) {
     const l = host._listById(p.list_id);
     if (l) bits.push(`<span class="mini list-mini"><ha-icon icon="${esc(l.icon)}"></ha-icon> ${esc(l.name)}</span>`);

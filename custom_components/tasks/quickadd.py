@@ -7,13 +7,14 @@ Supported syntax (all optional, any order):
 - ``#tag``    tag
 - ``!level``  priority: low / normal / high / urgent (or 1..4)
 - ``~list``   target list (matched by name)
+- recurrence: "every day", "weekly", "every mon and fri", "every 3 days", …
 - date/time phrases ("tomorrow", "friday 9am", "in 2 hours", "next week")
   are parsed with ``parsedatetime`` and removed from the title.
 """
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import parsedatetime as pdt
@@ -28,6 +29,26 @@ _PRIORITY_RE = re.compile(r"!(low|normal|high|urgent|[1-4])\b", re.IGNORECASE)
 _LIST_RE = re.compile(r"~([\w &'-]+?)(?=\s+[@#!~]|\s*$)")
 _PRIORITY_NUM = {"1": "low", "2": "normal", "3": "high", "4": "urgent"}
 
+_DAY_PREFIX = {
+    "mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6,
+}
+_D = (r"(?:mondays|monday|mon|tuesdays|tuesday|tues|tue|wednesdays|wednesday|wed"
+      r"|thursdays|thursday|thurs|thur|thu|fridays|friday|fri"
+      r"|saturdays|saturday|sat|sundays|sunday|sun)\b")
+_D_SEP = r"(?:\s*(?:,|and|&|/)?\s+)"
+# "every mon[day] [and|,] fri…" — one or more weekday words after every/each.
+_REC_DAYS_RE = re.compile(
+    rf"\b(?:every|each)\s+({_D}(?:{_D_SEP}{_D})*)",
+    re.IGNORECASE,
+)
+_REC_N_DAYS_RE = re.compile(r"\bevery\s+(\d{1,2})\s+(days?|weeks?|months?)\b", re.IGNORECASE)
+_REC_WEEKDAYS_RE = re.compile(r"\b(?:every\s+|each\s+|on\s+)?weekdays?\b", re.IGNORECASE)
+_REC_SIMPLE_RE = re.compile(
+    r"\b(daily|every\s+day|each\s+day|weekly|every\s+week|each\s+week"
+    r"|monthly|every\s+month|each\s+month)\b",
+    re.IGNORECASE,
+)
+
 _calendar = pdt.Calendar()
 
 
@@ -40,7 +61,8 @@ def parse_quickadd(
     """Parse a quick-add string into task fields + cleaned title.
 
     Returns ``{"title", "owners", "tags", "priority", "list_id",
-    "due_date", "due_time"}`` (None values where nothing was recognised).
+    "recurrence", "due_date", "due_time"}`` (None values where nothing was
+    recognised).
     """
     owners: list[str] = []
     tags: list[str] = []
@@ -73,16 +95,68 @@ def parse_quickadd(
                 break
         text = _LIST_RE.sub(" ", text)
 
+    recurrence, text = _parse_recurrence(text)
     due_date, due_time, title = _parse_when(hass, text)
+    if recurrence and recurrence.get("type") == "weekdays":
+        # the weekday name was consumed by the recurrence grammar; anchor
+        # the first occurrence to the next matching day (even if a bare
+        # time made parsedatetime default the date to today)
+        due_date = _next_weekday(recurrence["weekdays"])
     return {
         "title": title,
         "owners": owners,
         "tags": tags,
         "priority": priority,
         "list_id": list_id,
+        "recurrence": recurrence,
         "due_date": due_date,
         "due_time": due_time,
     }
+
+
+def _parse_recurrence(text: str) -> tuple[dict[str, Any] | None, str]:
+    """Extract a recurrence phrase; return (rule, remaining_text)."""
+    match = _REC_DAYS_RE.search(text)
+    if match:
+        days = sorted({
+            _DAY_PREFIX[word.group(0)[:3].lower()]
+            for word in re.finditer(_D, match.group(1), re.IGNORECASE)
+            if word.group(0)[:3].lower() in _DAY_PREFIX
+        })
+        if days:
+            return {"type": "weekdays", "weekdays": days}, _REC_DAYS_RE.sub(" ", text, count=1)
+    match = _REC_N_DAYS_RE.search(text)
+    if match:
+        n = max(1, int(match.group(1)))
+        unit = match.group(2).lower()[0]  # d|w|m
+        rule = ({"type": "interval", "interval": n} if unit == "d"
+                else {"type": "weekly", "interval": n} if unit == "w"
+                else {"type": "monthly", "interval": n})
+        return rule, _REC_N_DAYS_RE.sub(" ", text, count=1)
+    match = _REC_WEEKDAYS_RE.search(text)
+    if match:
+        return {"type": "weekdays", "weekdays": [0, 1, 2, 3, 4]}, _REC_WEEKDAYS_RE.sub(" ", text, count=1)
+    match = _REC_SIMPLE_RE.search(text)
+    if match:
+        token = " ".join(match.group(1).lower().split())
+        if "dail" in token or "day" in token:
+            rtype = "daily"
+        elif "week" in token:
+            rtype = "weekly"
+        else:
+            rtype = "monthly"
+        return {"type": rtype}, _REC_SIMPLE_RE.sub(" ", text, count=1)
+    return None, text
+
+
+def _next_weekday(days: list[int]) -> str:
+    """ISO date of the next matching weekday (today counts)."""
+    today = dt_util.now().date()
+    for offset in range(8):
+        candidate = today + timedelta(days=offset)
+        if candidate.weekday() in days:
+            return candidate.isoformat()
+    return today.isoformat()
 
 
 def _match_user(token: str, users: list[dict[str, Any]]) -> dict[str, Any] | None:
