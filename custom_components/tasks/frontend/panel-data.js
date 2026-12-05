@@ -42,7 +42,7 @@ export function dataMixin(Base) {
       }
     }
 
-    _refresh() {
+    _refresh(retry = false) {
       // coalesce refreshes: pull full state once the queue settles
       if (this._refreshQueued || this._pending > 0) return;
       this._refreshQueued = true;
@@ -54,6 +54,8 @@ export function dataMixin(Base) {
           this._applyState(state);
         } catch (err) {
           console.error("[tasks] refresh failed", err);
+          // one retry so a failed mutation still reconciles with the server
+          if (!retry) setTimeout(() => this._refresh(true), 1000);
         }
       }, 120);
     }
@@ -65,6 +67,7 @@ export function dataMixin(Base) {
       this._settings = state.settings;
       this._users = state.users;
       if (state.notify_devices) this._devices = state.notify_devices;
+      if (state.version) this._version = state.version;
       this._render();
     }
 

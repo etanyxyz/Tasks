@@ -1,8 +1,8 @@
 /**
  * History, Stats and Settings view bodies.
  */
-import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.22";
-import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.22";
+import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.23";
+import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.23";
 
 /* ------------------------------------------------------------------ */
 /* History                                                            */
@@ -21,7 +21,9 @@ export function renderHistory(host) {
   }
   const buckets = new Map();
   for (const t of done) {
-    const key = (t.completed_at || "").slice(0, 10) || "undated";
+    // completed_at is UTC ISO — bucket by the LOCAL day so groups match
+    // the Today/Yesterday labels and the backend stats.
+    const key = t.completed_at ? localDayKey(new Date(t.completed_at)) : "undated";
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(t);
   }
@@ -43,6 +45,7 @@ export function renderHistory(host) {
 }
 
 function dayLabel(day) {
+  if (day === "undated") return "Undated";
   if (day === localDayKey(new Date())) return "Today";
   const d = new Date(`${day}T00:00:00`);
   const y = new Date(); y.setDate(y.getDate() - 1);
@@ -66,7 +69,7 @@ export function renderStats(host) {
         <span class="avatar" style="background:${avatarColor(id)}">${esc(initials(u.name))}</span>
         <div class="stat-user-body">
           <div class="stat-user-name">${esc(u.name)}</div>
-          <div class="stat-user-sub">${u.last_7} done this week · ${u.streak}🔥 streak</div>
+          <div class="stat-user-sub">${u.last_7} done last 7 days · ${u.streak}🔥 streak</div>
         </div>
         <div class="stat-user-big">${u.total}</div>
       </div>`)
@@ -100,7 +103,9 @@ export function renderStats(host) {
 
 function computeStreak(host) {
   const days = new Set(
-    host._tasks.filter((t) => t.status === "completed" && t.completed_at).map((t) => t.completed_at.slice(0, 10))
+    host._tasks
+      .filter((t) => t.status === "completed" && t.completed_at)
+      .map((t) => localDayKey(new Date(t.completed_at)))
   );
   let streak = 0;
   const cursor = new Date();

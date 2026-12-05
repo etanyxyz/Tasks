@@ -53,15 +53,31 @@ function startDrag(host, grip, ev0) {
     const byList = new Map();
     for (const id of ids) {
       const t = host._taskById(id);
-      if (!t) continue;
+      if (!t || t.status !== "open") continue;
       byList.set(t.list_id, [...(byList.get(t.list_id) || []), id]);
     }
-    for (const [listId, sub] of byList) {
-      if (sub.length < 2) continue;
+    for (const [listId, visible] of byList) {
+      // Merge with hidden (filtered-out) tasks so their positions survive:
+      // visible tasks take the sorted set of order slots they previously
+      // occupied, in the new DOM order; hidden tasks keep their own slots.
+      const all = host._tasks.filter((t) => t.list_id === listId && t.status === "open");
+      const visibleSet = new Set(visible);
+      const slots = visible
+        .map((id) => host._taskById(id)?.order || 0)
+        .sort((a, b) => a - b);
+      const orderOf = new Map();
+      visible.forEach((id, i) => orderOf.set(id, slots[i]));
+      for (const t of all) {
+        if (!visibleSet.has(t.id)) orderOf.set(t.id, t.order || 0);
+      }
+      const full = [...all]
+        .sort((a, b) => (orderOf.get(a.id) || 0) - (orderOf.get(b.id) || 0))
+        .map((t) => t.id);
+      if (full.length < 2) continue;
       host._mutate(
-        () => { sub.forEach((id, i) => { const t = host._taskById(id); if (t) t.order = i; }); },
+        () => { full.forEach((id, i) => { const t = host._taskById(id); if (t) t.order = i; }); },
         "tasks/reorder",
-        { list_id: listId, ids: sub },
+        { list_id: listId, ids: full },
       );
     }
   };

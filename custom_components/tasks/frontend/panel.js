@@ -2,15 +2,16 @@
  * TasksPanel — root custom element for the HA sidebar panel.
  * Vanilla JS, mixin-composed: data (WS + live subscription) and actions.
  */
-import { dataMixin } from "./panel-data.js?v=0.1.22";
-import { attachActions } from "./panel-actions.js?v=0.1.22";
-import { esc } from "./panel-util.js?v=0.1.22";
+import { dataMixin } from "./panel-data.js?v=0.1.23";
+import { attachActions } from "./panel-actions.js?v=0.1.23";
+import { esc } from "./panel-util.js?v=0.1.23";
 import {
   renderTopbar, renderFilterBar, renderTaskSection,
   filterAndSortTasks, renderListsHome, renderListEditorForm, refreshCountdowns,
-} from "./panel-view.js?v=0.1.22";
-import { renderTaskEditor } from "./panel-editor.js?v=0.1.22";
-import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.22";
+} from "./panel-view.js?v=0.1.23";
+import { renderTaskEditor, newDraft } from "./panel-editor.js?v=0.1.23";
+import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.23";
+import { addDays, localDayKey } from "./panel-util.js?v=0.1.23";
 
 const BASE = class extends HTMLElement {
   /** HA panel_custom assigns hass/narrow/panel/route as element properties. */
@@ -49,11 +50,38 @@ const BASE = class extends HTMLElement {
       this._applyState(state);
       await this._startSubscription();
       this._devices = state.notify_devices || [];
+      this._openDeepLink();
       // keep due-countdown labels fresh without full re-renders
       this._tick = setInterval(() => refreshCountdowns(this), 30000);
     } catch (err) {
       console.error("[tasks] boot failed", err);
+      this._renderBootError(err);
     }
+  }
+
+  /** Open the task referenced by a notification deep-link (/tasks?task=uid). */
+  _openDeepLink() {
+    const uid = new URLSearchParams(window.location.search).get("task");
+    if (!uid) return;
+    history.replaceState(null, "", window.location.pathname);
+    const task = this._taskById(uid);
+    if (task) {
+      this._draft = newDraft(this, task);
+      this._render();
+    }
+  }
+
+  _renderBootError(err) {
+    if (!this.shadowRoot) return;
+    this.shadowRoot.innerHTML = `
+      <link rel="stylesheet" href="${window.tasksPanelCssUrl || "/tasks-assets/panel.css"}" />
+      <div class="app">
+        <div class="empty">
+          <ha-icon icon="mdi:alert-circle-outline"></ha-icon>
+          <div>Tasks could not load: ${esc(err?.message || err)}</div>
+          <button class="btn primary" data-action="boot-retry">Retry</button>
+        </div>
+      </div>`;
   }
 
   _currentListId() {
@@ -260,9 +288,9 @@ const BASE = class extends HTMLElement {
   _actionSheetHtml() {
     const task = this._taskById(this._actionSheet);
     if (!task) return "";
-    const date = new Date();
-    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const today = localDayKey(new Date());
     const dueOpts = [["today", "Today"], ["tomorrow", "Tomorrow"], ["week", "+1 week"], ["clear", task.due_date ? "Clear due" : "No due"]];
+    const isoFor = { today, tomorrow: addDays(today, 1), week: addDays(today, 7), clear: "" };
     return `
       <div class="sheet-backdrop" data-action="sheet-close"></div>
       <div class="sheet sheet-actions">
@@ -277,7 +305,7 @@ const BASE = class extends HTMLElement {
               data-action="sheet-prio" data-prio="${v}">${l}</button>`).join("")}
         </div>
         <div class="sa-row"><label>Due</label>
-          ${dueOpts.map(([v, l]) => `<button class="chip chip-sm" data-action="sheet-due" data-due="${v}" data-iso="${v === "today" ? iso(date) : v === "tomorrow" ? iso(new Date(date.getTime() + 864e5)) : v === "week" ? iso(new Date(date.getTime() + 7 * 864e5)) : ""}">${l}</button>`).join("")}
+          ${dueOpts.map(([v, l]) => `<button class="chip chip-sm" data-action="sheet-due" data-due="${v}" data-iso="${isoFor[v]}">${l}</button>`).join("")}
         </div>
         <div class="sa-foot">
           <button class="btn danger" data-action="sheet-delete" aria-label="Delete task"><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>
@@ -322,6 +350,10 @@ function renderTopbarView(title) {
 }
 
 const TasksPanel = dataMixin(BASE);
-window.customElements.define("tasks-panel", TasksPanel);
+// Guard against re-imports (cache-busted module URL after an update):
+// defining the same name twice throws and kills the panel.
+if (!window.customElements.get("tasks-panel")) {
+  window.customElements.define("tasks-panel", TasksPanel);
+}
 
 export { TasksPanel };

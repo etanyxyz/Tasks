@@ -30,32 +30,42 @@ export function isToday(task) {
 }
 
 export function isOverdue(task) {
-  return (
-    task.status === "open" &&
-    task.due_date &&
-    dueMoment(task) < new Date()
-  );
+  if (task.status !== "open" || !task.due_date) return false;
+  // Timed tasks: overdue once the moment passes. Date-only tasks: overdue
+  // only when the whole day has passed (matches backend stats/services).
+  if (task.due_time) return dueMoment(task) < new Date();
+  return task.due_date < localDayKey(new Date());
 }
 
 /** "3h 20m", "in 2d", "2h late" … returns {text, tone}. */
 export function dueLabel(task, t = new Date()) {
   const m = dueMoment(task);
   if (!m) return { text: "", tone: "none" };
-  const diff = m - t;
-  const abs = Math.abs(diff);
-  const min = Math.round(abs / 60000);
-  let span;
-  if (min < 60) span = `${min}m`;
-  else if (min < 24 * 60) {
-    const h = Math.floor(min / 60);
-    const mm = min % 60;
-    span = mm ? `${h}h ${mm}m` : `${h}h`;
-  } else span = `${Math.floor(min / (24 * 60))}d`;
-  if (diff < 0) return { text: `${span} late`, tone: "overdue" };
-  if (isToday(task)) return { text: `in ${span}`, tone: "soon" };
+  const todayKey = localDayKey(t);
+  if (!task.due_time) {
+    // date-only: day-granularity labels, no 09:00-anchor countdown
+    if (task.due_date < todayKey) {
+      const days = Math.round((Date.parse(todayKey) - Date.parse(task.due_date)) / 864e5);
+      return { text: `${days}d late`, tone: "overdue" };
+    }
+    if (task.due_date === todayKey) return { text: "today", tone: "soon" };
+  } else {
+    const diff = m - t;
+    const abs = Math.abs(diff);
+    const min = Math.round(abs / 60000);
+    let span;
+    if (min < 60) span = `${min}m`;
+    else if (min < 24 * 60) {
+      const h = Math.floor(min / 60);
+      const mm = min % 60;
+      span = mm ? `${h}h ${mm}m` : `${h}h`;
+    } else span = `${Math.floor(min / (24 * 60))}d`;
+    if (diff < 0) return { text: `${span} late`, tone: "overdue" };
+    if (isToday(task)) return { text: `in ${span}`, tone: "soon" };
+  }
   const [y, mo, d] = task.due_date.split("-").map(Number);
   const day = new Date(y, mo - 1, d);
-  const tomorrow = new Date();
+  const tomorrow = new Date(t);
   tomorrow.setDate(tomorrow.getDate() + 1);
   const dateText =
     localDayKey(day) === localDayKey(tomorrow)

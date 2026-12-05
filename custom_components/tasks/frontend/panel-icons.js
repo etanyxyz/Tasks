@@ -242,25 +242,6 @@ export const ICONS = [
   ["mdi:flag-checkered", "finish deadline goal"],
 ];
 
-/** Simple keyword search over the icon list. */
-export function searchIcons(query, limit = 60) {
-  const q = query.trim().toLowerCase();
-  if (!q) return ICONS.slice(0, limit);
-  const scored = [];
-  for (const [icon, keywords] of ICONS) {
-    const name = icon.replace("mdi:", "");
-    let score = 0;
-    if (name.includes(q)) score += 5;
-    for (const word of keywords.split(" ")) {
-      if (word.startsWith(q)) score += 3;
-      else if (word.includes(q)) score += 1;
-    }
-    if (score > 0) scored.push([icon, score]);
-  }
-  scored.sort((a, b) => b[1] - a[1]);
-  return scored.slice(0, limit).map(([icon]) => icon);
-}
-
 /** Flat list of every curated icon, for the scrollable picker. */
 export const ALL_ICONS = ICONS.map(([icon]) => icon);
 

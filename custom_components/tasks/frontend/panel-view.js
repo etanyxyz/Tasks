@@ -3,8 +3,8 @@
  * panel-actions.js via data-action attributes. `host` is the panel element
  * (data mixin provides state).
  */
-import { esc, dueLabel, timeLabel, isOverdue, isToday, initials, avatarColor, localDayKey, dueMoment, recLabel } from "./panel-util.js?v=0.1.22";
-import { ALL_ICONS, recentIcons } from "./panel-icons.js?v=0.1.22";
+import { esc, dueLabel, timeLabel, isOverdue, isToday, initials, avatarColor, localDayKey, dueMoment, recLabel } from "./panel-util.js?v=0.1.23";
+import { ALL_ICONS, recentIcons } from "./panel-icons.js?v=0.1.23";
 
 export const VIEWS = { today: "Today", lists: "Lists", history: "History", stats: "Stats", settings: "Settings" };
 
@@ -197,7 +197,7 @@ export function renderTaskRow(host, task, showList) {
         </div>
       </div>
       <div class="task-right">${users}</div>
-      ${host._sort === "manual"
+      ${host._sort === "manual" && !done
         ? `<button class="grip" data-action="drag-handle" data-task="${task.id}" aria-label="Drag to reorder">
              <ha-icon icon="mdi:drag-vertical"></ha-icon></button>` : ""}
     </div>`;
