@@ -49,7 +49,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     store = TasksStore(hass)
     await store.async_load()
-    store.prune_history(int(store.settings().get("history_retention_days", 0)))
+    pruned = store.prune_history(int(store.settings().get("history_retention_days", 0)))
+    if pruned:
+        await store.async_save()
     hass.data[DOMAIN] = store
 
     websocket_api.async_register(hass)
@@ -90,5 +92,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         manager.async_stop()
     async_remove_panel(hass, PANEL_URL_PATH)
     async_unregister_services(hass)
+    # WebSocket commands stay registered (HA has no unregister API); every
+    # handler resolves the store via get_store(), which returns a clean
+    # "Tasks is not set up" error while unloaded.
     hass.data.pop(DOMAIN, None)
     return True

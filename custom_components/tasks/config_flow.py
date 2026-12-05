@@ -10,7 +10,7 @@ from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN, REMINDER_CHOICES
+from .const import DOMAIN
 from .ws_common import commit
 
 _REMINDER_LABELS = {
@@ -82,7 +82,7 @@ class TasksOptionsFlow(OptionsFlow):
                 ): bool,
                 vol.Required(
                     "digest_time", default=settings.get("digest_time", "08:00")
-                ): str,
+                ): vol.All(str, vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$")),
                 vol.Required(
                     "history_retention_days",
                     default=settings.get("history_retention_days", 0),

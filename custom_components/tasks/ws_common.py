@@ -12,7 +12,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, SIGNAL_UPDATED
+from .const import DOMAIN, SIGNAL_UPDATED, VERSION
 from .store import TasksStore
 
 Msg = dict[str, Any]
@@ -51,6 +51,7 @@ async def build_state(hass: HomeAssistant, store: TasksStore) -> dict[str, Any]:
         "users": await async_users(hass),
         "notify_devices": async_notify_devices(hass),
         "server_now": dt_util.utcnow().isoformat(),
+        "version": VERSION,
     }
 
 

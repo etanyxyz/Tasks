@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 DOMAIN = "tasks"
-VERSION = "0.1.22"
+VERSION = "0.1.23"
 
 # Frontend panel: webcomponent name, sidebar URL and cache-busted module URL.
 # Assets are served from frontend/ under /tasks-assets/.
@@ -47,7 +47,7 @@ DEFAULT_LISTS: list[tuple[str, str]] = [
 DEFAULT_SETTINGS: dict[str, Any] = {
     # Default reminder offsets (minutes) applied to new tasks with a due date.
     "default_reminders": [30],
-    # user_id -> "notify.mobile_app_xxx" ("" = persistent notification only).
+    # notify entity_id -> user_id (absent entry = auto/unmapped).
     "notify_devices": {},
     "digest_enabled": False,
     "digest_time": "08:00",

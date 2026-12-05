@@ -214,11 +214,15 @@ async def async_setup_entry(
 
     @callback
     def rebuild_entities() -> None:
-        """Add todo entities for lists created since setup."""
+        """Add todo entities for new lists; forget deleted ones."""
+        current = {lst["id"]: lst for lst in store.lists()}
+        for list_id in list(added):
+            if list_id not in current:
+                del added[list_id]
         to_add = {
-            lst["id"]: TasksTodoListEntity(lst)
-            for lst in store.lists()
-            if lst["id"] not in added
+            list_id: TasksTodoListEntity(lst)
+            for list_id, lst in current.items()
+            if list_id not in added
         }
         if to_add:
             added.update(to_add)

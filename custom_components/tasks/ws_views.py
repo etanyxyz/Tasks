@@ -130,7 +130,7 @@ def _streak(days: dict[str, int], today) -> int:
         vol.Optional("default_reminders"): [vol.In(REMINDER_CHOICES)],
         vol.Optional("notify_devices"): {cv.string: cv.string},
         vol.Optional("digest_enabled"): bool,
-        vol.Optional("digest_time"): cv.string,
+        vol.Optional("digest_time"): vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"),
         vol.Optional("history_retention_days"): vol.All(vol.Coerce(int), vol.Range(min=0)),
     }
 )

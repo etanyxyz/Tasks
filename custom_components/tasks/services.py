@@ -139,7 +139,7 @@ async def _async_complete_task(call: ServiceCall) -> None:
     hass = call.hass
     store = _store(hass)
     task = _resolve_task(store, call.data["task"], call.data.get("list"))
-    store.set_completed(task["id"], True, None)
+    store.set_completed(task["id"], True, call.context.user_id)
     await commit(hass, store)
 
 
