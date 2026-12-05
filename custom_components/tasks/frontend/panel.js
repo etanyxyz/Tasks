@@ -2,15 +2,15 @@
  * TasksPanel — root custom element for the HA sidebar panel.
  * Vanilla JS, mixin-composed: data (WS + live subscription) and actions.
  */
-import { dataMixin } from "./panel-data.js?v=0.1.19";
-import { attachActions } from "./panel-actions.js?v=0.1.19";
-import { esc } from "./panel-util.js?v=0.1.19";
+import { dataMixin } from "./panel-data.js?v=0.1.20";
+import { attachActions } from "./panel-actions.js?v=0.1.20";
+import { esc } from "./panel-util.js?v=0.1.20";
 import {
   renderTopbar, renderFilterBar, renderTaskSection,
   filterAndSortTasks, renderListsHome, renderListEditorForm, refreshCountdowns,
-} from "./panel-view.js?v=0.1.19";
-import { renderTaskEditor } from "./panel-editor.js?v=0.1.19";
-import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.19";
+} from "./panel-view.js?v=0.1.20";
+import { renderTaskEditor } from "./panel-editor.js?v=0.1.20";
+import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.20";
 
 const BASE = class extends HTMLElement {
   /** HA panel_custom assigns hass/narrow/panel/route as element properties. */
@@ -118,6 +118,11 @@ const BASE = class extends HTMLElement {
     // user's scroll position across re-renders (live-sync pushes, ticks),
     // otherwise mobile appears to "snap back" and scrolling feels broken.
     const keepTop = this._suppressScrollRestore ? 0 : (this.shadowRoot.querySelector(".app")?.scrollTop || 0);
+    // The editor/list sheet scrolls independently (.sheet-body is the
+    // overflow container). Without this, every form change — adding a step,
+    // toggling priority, picking an icon — rebuilt the sheet and threw the
+    // user back to the top of the form.
+    const keepSheet = this.shadowRoot.querySelector(".sheet-body")?.scrollTop || 0;
     this._suppressScrollRestore = false;
     const body = this._viewBody();
     const sheet = this._draft ? this._sheet() : "";
@@ -137,6 +142,10 @@ const BASE = class extends HTMLElement {
     if (keepTop) {
       const app = this.shadowRoot.querySelector(".app");
       if (app) app.scrollTop = keepTop;
+    }
+    if (keepSheet) {
+      const sb = this.shadowRoot.querySelector(".sheet-body");
+      if (sb) sb.scrollTop = keepSheet;
     }
     // focus the title only when a sheet first opens — never on re-renders
     // (that kept popping the mobile keyboard while adding steps etc.)

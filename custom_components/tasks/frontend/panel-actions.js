@@ -2,11 +2,11 @@
  * Action wiring: single delegated listener on the shadow root. Views render
  * data-action attributes; this module maps them to optimistic mutations.
  */
-import { esc, initials, debounce } from "./panel-util.js?v=0.1.19";
-import { newDraft, draftFromParse, renderSmartPreviewOnly } from "./panel-editor.js?v=0.1.19";
-import { renderHistory } from "./panel-views2.js?v=0.1.19";
-import { pushRecentIcon } from "./panel-icons.js?v=0.1.19";
-import { attachDrag, attachGestures } from "./panel-dnd.js?v=0.1.19";
+import { esc, initials, debounce } from "./panel-util.js?v=0.1.20";
+import { newDraft, draftFromParse, renderSmartPreviewOnly } from "./panel-editor.js?v=0.1.20";
+import { renderHistory } from "./panel-views2.js?v=0.1.20";
+import { pushRecentIcon } from "./panel-icons.js?v=0.1.20";
+import { attachDrag, attachGestures } from "./panel-dnd.js?v=0.1.20";
 
 export function attachActions(host) {
   const root = host.shadowRoot;

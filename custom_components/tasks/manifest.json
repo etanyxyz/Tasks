@@ -1,7 +1,7 @@
 {
   "domain": "tasks",
   "name": "Tasks",
-  "version": "0.1.19",
+  "version": "0.1.20",
   "documentation": "https://github.com/etanyxyz/Tasks",
   "issue_tracker": "https://github.com/etanyxyz/Tasks/issues",
   "codeowners": ["@etanyxyz"],
