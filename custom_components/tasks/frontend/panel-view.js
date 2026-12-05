@@ -3,18 +3,25 @@
  * panel-actions.js via data-action attributes. `host` is the panel element
  * (data mixin provides state).
  */
-import { esc, dueLabel, timeLabel, isOverdue, isToday, initials, avatarColor, localDayKey, dueMoment, recLabel } from "./panel-util.js?v=0.1.13";
+import { esc, dueLabel, timeLabel, isOverdue, isToday, initials, avatarColor, localDayKey, dueMoment, recLabel } from "./panel-util.js?v=0.1.16";
 
 export const VIEWS = { today: "Today", lists: "Lists", history: "History", stats: "Stats", settings: "Settings" };
 
-const SMART_CHIPS = [
-  ["all", "All"],
+const FILTER_OPTIONS = [
   ["mine", "Mine"],
+  ["all", "All"],
   ["today", "Today"],
   ["upcoming", "Upcoming"],
   ["overdue", "Overdue"],
-  ["unassigned", "Shared"],
+  ["unassigned", "Unassigned"],
 ];
+export { FILTER_OPTIONS };
+
+const SORT_OPTIONS = [
+  ["smart", "Due date"], ["priority", "Priority"], ["alpha", "A–Z"],
+  ["created", "Newest"], ["manual", "Manual"],
+];
+export { SORT_OPTIONS };
 
 const REMINDER_LABELS = {
   0: "at due", 5: "5m", 15: "15m", 30: "30m", 60: "1h", 120: "2h",
@@ -33,8 +40,11 @@ export function renderTopbar(host) {
   return `
     <header class="topbar">
       <div class="topbar-left">
-        <div class="app-title"><ha-icon icon="mdi:format-list-checks"></ha-icon> Tasks</div>
-        <div class="app-date">${esc(date)}</div>
+        ${host._history?.length ? `<button class="icon-btn back-btn" data-action="back" aria-label="Back"><ha-icon icon="mdi:arrow-left"></ha-icon></button>` : ""}
+        <div>
+          <div class="app-title"><ha-icon icon="mdi:format-list-checks"></ha-icon> Tasks</div>
+          <div class="app-date">${esc(date)}</div>
+        </div>
       </div>
       <div class="topbar-right">
         <span class="chip count-chip" title="${open} open">
@@ -45,65 +55,32 @@ export function renderTopbar(host) {
     </header>`;
 }
 
-export function renderQuickAdd(host, withList = true) {
-  const preview = host._parsePreview;
+
+/**
+ * One compact bar: a view dropdown (default "Mine") + sort dropdown.
+ * Replaces the old chip row + expandable filter panel.
+ */
+export function renderFilterBar(host) {
+  const counts = {};
+  for (const [id] of FILTER_OPTIONS) counts[id] = countSmart(host, id);
   return `
-    <div class="quickadd">
-      <div class="quickadd-row">
-        <ha-icon class="qa-icon" icon="mdi:plus-circle-outline"></ha-icon>
-        <input class="qa-input" data-role="qa-input" type="text" enterkeyhint="done"
-          placeholder="Add a task…  try: bins tomorrow 5pm @partner" />
-        <button class="qa-submit" data-action="quick-add" aria-label="Add">
-          <ha-icon icon="mdi:plus"></ha-icon>
-        </button>
-      </div>
-      <div data-role="qa-preview-slot">${preview ? renderParsePreview(host, preview) : ""}</div>
+    <div class="filterbar">
+      <label class="pick">
+        <select data-role="smart-select" aria-label="Filter">
+          ${FILTER_OPTIONS.map(([v, l]) =>
+            `<option value="${v}" ${host._smart === v ? "selected" : ""}>${l}${counts[v] ? ` (${counts[v]})` : ""}</option>`).join("")}
+        </select>
+        <ha-icon class="pick-arrow" icon="mdi:chevron-down"></ha-icon>
+      </label>
+      <label class="pick pick-sort">
+        <ha-icon class="pick-ico" icon="mdi:sort-variant"></ha-icon>
+        <select data-role="sort" aria-label="Sort">
+          ${SORT_OPTIONS.map(([v, l]) => `<option value="${v}" ${host._sort === v ? "selected" : ""}>${l}</option>`).join("")}
+        </select>
+      </label>
+      ${host._sort === "manual"
+        ? `<span class="pick-hint"><ha-icon icon="mdi:drag-vertical"></ha-icon> drag to order</span>` : ""}
     </div>`;
-}
-
-export function renderParsePreviewOnly(host, parsed) {
-  return renderParsePreview(host, parsed);
-}
-
-function renderParsePreview(host, p) {
-  const bits = [];
-  if (p.due_date) bits.push(`<span class="mini due"><ha-icon icon="mdi:calendar"></ha-icon> ${esc(previewDue(p))}</span>`);
-  for (const owner of p.owners || []) {
-    const u = host._userById(owner);
-    bits.push(`<span class="mini owner"><span class="avatar avatar-xs" style="background:${avatarColor(owner)}">${esc(initials(u?.name || owner))}</span> ${esc(u?.name || "User")}</span>`);
-  }
-  for (const tag of p.tags || []) bits.push(`<span class="mini tag">#${esc(tag)}</span>`);
-  if (p.priority && p.priority !== "normal") bits.push(`<span class="mini prio prio-${esc(p.priority)}">${esc(p.priority)}</span>`);
-  if (p.recurrence) bits.push(`<span class="mini rec"><ha-icon icon="mdi:repeat"></ha-icon> ${esc(recLabel(p.recurrence))}</span>`);
-  if (p.list_id) {
-    const l = host._listById(p.list_id);
-    if (l) bits.push(`<span class="mini list-mini"><ha-icon icon="${esc(l.icon)}"></ha-icon> ${esc(l.name)}</span>`);
-  }
-  if (!bits.length) return "";
-  return `<div class="qa-preview">${bits.join("")}</div>`;
-}
-function previewDue(p) {
-  if (!p.due_date) return "";
-  const today = localDayKey(new Date());
-  const tmr = new Date(); tmr.setDate(tmr.getDate() + 1);
-  const label = p.due_date === today ? "today" : p.due_date === localDayKey(tmr) ? "tomorrow" : p.due_date;
-  return p.due_time ? `${label} ${p.due_time}` : label;
-}
-
-export function renderChips(host) {
-  const active = host._smart;
-  return `
-    <div class="chips">
-      ${SMART_CHIPS.map(([id, label]) => {
-        const count = countSmart(host, id);
-        return `<button class="chip ${active === id ? "chip-active" : ""}"
-          data-action="smart" data-smart="${id}">${label}${count ? ` <b>${count}</b>` : ""}</button>`;
-      }).join("")}
-      <span class="chips-spacer"></span>
-      <button class="chip icon-chip ${host._filtersOpen ? "chip-active" : ""}" data-action="toggle-filters"
-        aria-label="Filter and sort"><ha-icon icon="mdi:filter-variant"></ha-icon></button>
-    </div>
-    ${host._filtersOpen ? renderFilterPanel(host) : ""}`;
 }
 
 function countSmart(host, id) {
@@ -120,45 +97,12 @@ function countSmart(host, id) {
   }
 }
 
-export function renderFilterPanel(host) {
-  const s = host._settings || {};
-  const ownerOptions = host._users.map(
-    (u) => `<button class="chip chip-sm ${host._ownerFilter === u.id ? "chip-active" : ""}"
-      data-action="owner-filter" data-owner="${u.id}">${esc(u.name)}</button>`
-  ).join("");
-  const allTags = [...new Set(host._openTasks.flatMap((t) => t.tags || []))].sort();
-  return `
-    <div class="filters">
-      <div class="filter-row">
-        <label>Sort</label>
-        <select data-role="sort">
-          ${[["smart", "Smart (due)"], ["priority", "Priority"], ["alpha", "A–Z"], ["created", "Newest"], ["manual", "Manual"]]
-            .map(([v, l]) => `<option value="${v}" ${host._sort === v ? "selected" : ""}>${l}</option>`)
-            .join("")}
-        </select>
-      </div>
-      <div class="filter-row chips-row"><label>Owner</label>
-        <button class="chip chip-sm ${!host._ownerFilter ? "chip-active" : ""}" data-action="owner-filter" data-owner="">Anyone</button>
-        ${ownerOptions}
-      </div>
-      ${allTags.length ? `
-      <div class="filter-row chips-row"><label>Tag</label>
-        <button class="chip chip-sm ${!host._tagFilter ? "chip-active" : ""}" data-action="tag-filter" data-tag="">Any</button>
-        ${allTags.map((t) => `<button class="chip chip-sm ${host._tagFilter === t ? "chip-active" : ""}" data-action="tag-filter" data-tag="${esc(t)}">#${esc(t)}</button>`).join("")}
-      </div>` : ""}
-      ${host._sort === "manual"
-        ? `<div class="filter-hint"><ha-icon icon="mdi:drag-vertical"></ha-icon> Drag the handle on a task to set the order.</div>` : ""}
-    </div>`;
-}
-
 /* ------------------------------------------------------------------ */
 /* Task list                                                          */
 /* ------------------------------------------------------------------ */
 
 export function filterAndSortTasks(host, tasks) {
   let list = tasks;
-  if (host._ownerFilter) list = list.filter((t) => t.owners.includes(host._ownerFilter));
-  if (host._tagFilter) list = list.filter((t) => (t.tags || []).includes(host._tagFilter));
   switch (host._smart) {
     case "mine": list = list.filter((t) => host._isMine(t)); break;
     case "today": list = list.filter((t) => isToday(t) || isOverdue(t)); break;
@@ -248,7 +192,6 @@ export function renderTaskRow(host, task, showList) {
           ${showList && list ? `<span class="mini list-mini"><ha-icon icon="${esc(list.icon)}"></ha-icon> ${esc(list.name)}</span>` : ""}
           ${due.text ? `<span class="mini due due-${due.tone}"><ha-icon icon="mdi:clock-outline"></ha-icon> ${esc(due.text)}${time ? ` · ${esc(time)}` : ""}</span>` : ""}
           ${subTotal ? `<span class="mini sub"><ha-icon icon="mdi:format-list-checks"></ha-icon> ${subDone}/${subTotal}</span>` : ""}
-          ${(task.tags || []).slice(0, 2).map((t) => `<span class="mini tag">#${esc(t)}</span>`).join("")}
           ${done && task.completed_at ? `<span class="mini done-at">${esc(relDone(task))}</span>` : ""}
         </div>
       </div>

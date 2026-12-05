@@ -64,6 +64,7 @@ export function dataMixin(Base) {
       this._tasks = state.tasks;
       this._settings = state.settings;
       this._users = state.users;
+      if (state.notify_devices) this._devices = state.notify_devices;
       this._render();
     }
 
@@ -95,6 +96,13 @@ export function dataMixin(Base) {
 
     async _loadStats() {
       this._stats = await this._api("tasks/stats");
+    }
+
+    async _refreshDevices() {
+      try {
+        const state = await this._api("tasks/state");
+        this._devices = state.notify_devices || [];
+      } catch { /* keep previous list */ }
     }
 
     // ---- lookups ----

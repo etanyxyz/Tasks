@@ -1,8 +1,8 @@
 /**
  * History, Stats and Settings view bodies.
  */
-import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.13";
-import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.13";
+import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.16";
+import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.16";
 
 /* ------------------------------------------------------------------ */
 /* History                                                            */
@@ -136,16 +136,27 @@ export function renderSettings(host) {
     <div class="panel-card">
       <div class="panel-card-title"><ha-icon icon="mdi:cellphone-link"></ha-icon> Notification devices</div>
       ${devices.length === 0
-        ? '<div class="hint">No mobile_app devices found. Install the HA Companion app to get push reminders.</div>'
-        : devices
+        ? `<div class="hint">No Companion app devices found on this server yet. Install and open the
+             Home Assistant Companion app once to pair it — reminders then reach phones automatically,
+             even without mapping. <button class="btn tiny-btn" data-action="refresh-devices"><ha-icon
+             icon="mdi:refresh"></ha-icon> Re-check</button></div>`
+        : `<div class="hint">Push reminders go to the owner's device; unmapped devices still receive
+             shared and unassigned tasks.</div>` + devices
             .map((dev) => `
               <div class="device-row">
                 <ha-icon icon="mdi:cellphone"></ha-icon> ${esc(dev.name)}
                 <select class="device-user" data-role="device-user" data-device="${esc(dev.id)}">
-                  <option value="">— unmapped —</option>
+                  <option value="">— auto —</option>
                   ${host._users.map((u) => `<option value="${u.id}" ${map[dev.id] === u.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}
                 </select>
-              </div>`)
+                <button class="icon-btn" data-action="notify-test" data-device="${esc(dev.id)}"
+                  aria-label="Send test notification" title="Send test"><ha-icon icon="mdi:send"></ha-icon></button>
+              </div>
+              ${host._testResult?.dev === dev.id
+                ? `<div class="hint ${host._testResult.ok ? "test-ok" : "test-fail"}">${
+                    host._testResult.ok ? "Test sent — check the phone." : `Failed: ${esc(host._testResult.err || "unknown error")}`
+                  }</div>`
+                : ""}`)
             .join("")}
     </div>
 
@@ -167,6 +178,6 @@ export function renderSettings(host) {
     <div class="panel-card">
       <div class="panel-card-title"><ha-icon icon="mdi:information-outline"></ha-icon> About</div>
       <div class="hint">Tasks ${esc(host._version || "")} — shared household to-dos.<br/>
-      Quick-add: <code>call mum at 4pm !high @partner ~Errands</code></div>
+      Quick-add: <code>call mum at 4pm !high ~Errands</code></div>
     </div>`;
 }

@@ -4,7 +4,13 @@ async def main():
     state = await ws.call("tasks/state")
     print("lists:", [l["name"] for l in state["lists"]])
     print("users:", state["users"])
+    print("notify_devices:", state.get("notify_devices"))
     assert len(state["lists"]) >= 1
+    # Companion devices come from the entity registry (platform mobile_app),
+    # not the entity_id prefix: renamed devices must still be detected.
+    assert isinstance(state.get("notify_devices"), list)
+    assert "notify.notifier" not in [d["id"] for d in state["notify_devices"]]  # demo platform excluded
+    assert "notify.sm_a525f" in [d["id"] for d in state["notify_devices"]]  # renamed device detected
 
     home = state["lists"][0]
 
@@ -41,8 +47,9 @@ async def main():
     assert parsed["due_date"], "quick-add date not parsed"
     assert parsed["due_time"] == "17:00", parsed
     assert parsed["priority"] == "high"
-    assert "home" in parsed["tags"]
+    assert parsed["tags"] == [], parsed  # tags feature removed; token stripped only
     assert "bins" == parsed["title"], parsed["title"]
+    assert "#" not in parsed["title"], parsed["title"]
 
     # quick-add create
     res = await ws.call("tasks/add", text="water plants tomorrow 9am")

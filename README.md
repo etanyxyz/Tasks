@@ -27,10 +27,10 @@ instant they happen — no refresh, no "wait, I already did that".
   before you press enter.
 - **Recurring tasks** — daily, weekly, monthly, every N days, or "every mon
   and fri"; completing one quietly spawns the next.
-- **Smart views** — All / Mine / Today / Upcoming / Overdue / Shared, with
-  owner & tag filters, search, and five sort modes.
+- **Smart views** — Mine / All / Today / Upcoming / Overdue / Unassigned in one
+  dropdown, five sort modes, history search.
 - **Touch drag & drop** — manual ordering with a thumb, on a phone.
-- **Subtasks, priorities, tags, icons** (any MDI icon), notes.
+- **Steps, priorities, icons** (any MDI icon), notes.
 - **Daily digest** — one morning summary of what's due, per person.
 - **History & stats** — completion log with reopen, per-person streaks,
   weekly chart.
@@ -39,11 +39,13 @@ instant they happen — no refresh, no "wait, I already did that".
 
 ## Quick-add syntax
 
+The *New task* sheet has a **smart-fill** line: type a sentence, hit ↵, and the
+fields below populate themselves.
+
 | Token | Meaning | Example |
 |---|---|---|
 | `tomorrow`, `friday 9am`, `in 2 hours` | due date/time | `call dentist tue 3pm` |
 | `@name` | owner (HA user, prefix match) | `mop floors @partner` |
-| `#tag` | tag | `warranty claim #home` |
 | `!low/normal/high/urgent` or `!1..4` | priority | `pay rent !urgent` |
 | `~list` | target list | `drill bits ~Shopping` |
 | `every day / weekly / monthly` | recurrence | `standup daily 9am` |
@@ -54,16 +56,18 @@ All tokens are optional and order-free; the rest of the line becomes the title.
 
 ## Installation
 
-### HACS (recommended)
+### Marketplace (recommended)
 
-1. Install [HACS](https://hacs.xyz/) if you haven't already.
-2. HACS → Integrations → ⋮ → **Custom repositories** → add
-   `https://github.com/etanyxyz/Tasks` with category **Integration**.
-3. Find **Tasks** in the list → Install → restart Home Assistant.
-4. Settings → Devices & Services → Add Integration → **Tasks**.
+Home Assistant 2026.11+ ships the **Marketplace** built in:
 
-*(Once the repo is in the default HACS store this step collapses to "search for
-Tasks".)*
+1. Settings → **Marketplace** → connect your GitHub account (one-time device code).
+2. **Add repository from link** → paste `https://github.com/etanyxyz/Tasks`.
+3. Open **Tasks** in the list → **Download** → the integration setup flow starts
+   straight away — no restart needed for the first install.
+4. (Sidebar) **Tasks** appears once the entry is added.
+
+Older Home Assistant (≤2026.10): use [HACS](https://hacs.xyz/) → Integrations →
+⋮ → **Custom repositories** → add the same URL with category **Integration**.
 
 ### Manual
 
@@ -75,12 +79,10 @@ restart, then add the **Tasks** integration. The only dependency
 
 1. Install the [Home Assistant Companion app](https://www.home-assistant.io/integrations/mobile_app/)
    and register it.
-2. Tasks → **Settings** → map each device to a person.
-3. Pick reminders on any task ("at due", "1h before", …). Pushes arrive with
-   **Done / Snooze 1h / Tomorrow** buttons that act on the task directly.
-
-Tasks with no owner notify every mapped device. Unmapped users get HA
-persistent notifications instead.
+2. Done — Tasks finds every paired Companion device automatically and pushes
+   reminders to the owner's phone (unassigned tasks go to all devices).
+   In **Settings** you can optionally map a device to a specific user and
+   fire a **test notification** with the send button.
 
 ## Automations & Assist
 

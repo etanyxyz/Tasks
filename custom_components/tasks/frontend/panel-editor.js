@@ -2,8 +2,8 @@
  * Task editor sheet builder (also used for the list editor via panel-view).
  * Draft fields mirror the backend task shape; strings are local wall-clock.
  */
-import { esc, initials, avatarColor, addDays, localDayKey } from "./panel-util.js?v=0.1.13";
-import { REMINDER_LABELS, renderIconGrid } from "./panel-view.js?v=0.1.13";
+import { esc, initials, avatarColor, addDays, localDayKey } from "./panel-util.js?v=0.1.16";
+import { REMINDER_LABELS, renderIconGrid } from "./panel-view.js?v=0.1.16";
 
 const PRIORITY_OPTS = [
   ["low", "Low"], ["normal", "Normal"], ["high", "High"], ["urgent", "Urgent"],
@@ -23,8 +23,8 @@ export function newDraft(host, taskOrList = null, listId = null) {
       owners: [...(taskOrList.owners || [])], due_date: taskOrList.due_date || null,
       due_time: taskOrList.due_time || null, reminders: [...(taskOrList.reminders || [])],
       recurrence: taskOrList.recurrence || null, priority: taskOrList.priority || "normal",
-      tags: [...(taskOrList.tags || [])], subtasks: (taskOrList.subtasks || []).map((s) => ({ ...s })),
-      tagInput: "", subInput: "", showIconPicker: false, iconQuery: "",
+      subtasks: (taskOrList.subtasks || []).map((s) => ({ ...s })),
+      subInput: "", showReminders: false, showIconPicker: false, iconQuery: "",
       iconResults: [], error: null,
     };
   }
@@ -33,8 +33,8 @@ export function newDraft(host, taskOrList = null, listId = null) {
     title: "", notes: "", icon: "mdi:checkbox-blank-circle-outline", owners: [],
     due_date: null, due_time: null,
     reminders: [...(host._settings?.default_reminders || [])],
-    recurrence: null, priority: "normal", tags: [], subtasks: [],
-    tagInput: "", subInput: "", showIconPicker: false, iconQuery: "",
+    recurrence: null, priority: "normal", subtasks: [],
+    subInput: "", showReminders: false, showIconPicker: false, iconQuery: "",
     iconResults: [], error: null,
   };
 }
@@ -44,7 +44,6 @@ export function draftFromParse(draft, parsed) {
   draft.title = parsed.title || draft.title;
   if (parsed.due_date) { draft.due_date = parsed.due_date; draft.due_time = parsed.due_time; }
   if (parsed.owners?.length) draft.owners = parsed.owners;
-  if (parsed.tags?.length) draft.tags = parsed.tags;
   if (parsed.priority) draft.priority = parsed.priority;
   if (parsed.list_id) draft.list_id = parsed.list_id;
   if (parsed.recurrence) draft.recurrence = parsed.recurrence;
@@ -54,6 +53,7 @@ export function draftFromParse(draft, parsed) {
 export function renderTaskEditor(host, draft) {
   const today = localDayKey(new Date());
   const rec = draft.recurrence || {};
+  const list = host._listById(draft.list_id);
   return `
     <div class="sheet-head">
       <span>${draft.id ? "Edit task" : "New task"}</span>
@@ -64,13 +64,33 @@ export function renderTaskEditor(host, draft) {
         <input class="title-input" data-role="title" type="text" value="${esc(draft.title)}"
           placeholder="What needs doing?" />
       </div>
+      ${!draft.id ? `
+      <div class="smart-row">
+        <ha-icon class="smart-ico" icon="mdi:wand-magic"></ha-icon>
+        <input data-role="smart-input" type="text" enterkeyhint="done"
+          placeholder="Fill fields from text…  e.g. bins tomorrow 5pm ~Shopping !high" />
+        <button class="icon-btn" data-action="smart-apply" aria-label="Fill from text"><ha-icon icon="mdi:arrow-right"></ha-icon></button>
+      </div>` : ""}
 
-      <div class="field chips-row"><label>List</label>
-        ${host._lists.map((l) => `
-          <button class="chip chip-sm ${draft.list_id === l.id ? "chip-active" : ""}"
-            data-action="draft-list" data-list="${l.id}">
-            <ha-icon icon="${esc(l.icon)}"></ha-icon> ${esc(l.name)}</button>`).join("")}
+      <div class="field-row">
+        <div class="field grow"><label>List</label>
+          <label class="pick pick-block">
+            <select data-role="draft-list-select">
+              ${host._lists.map((l) => `<option value="${l.id}" ${draft.list_id === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}
+            </select>
+            <ha-icon class="pick-arrow" icon="mdi:chevron-down"></ha-icon>
+          </label>
+        </div>
+        <div class="field icon-field"><label>Icon</label>
+          <button class="icon-btn big" data-action="icon-pick" aria-label="Choose icon">
+            <ha-icon icon="${esc(draft.icon)}"></ha-icon></button>
+        </div>
       </div>
+      ${draft.showIconPicker ? `
+        <div class="field icon-picker-field">
+          <input data-role="icon-query" type="text" placeholder="Search icons…" value="${esc(draft.iconQuery || "")}" />
+          ${renderIconGrid(host, draft)}
+        </div>` : ""}
 
       <div class="field chips-row"><label>Owner</label>
         ${host._users.map((u) => `
@@ -96,16 +116,31 @@ export function renderTaskEditor(host, draft) {
       </div>
 
       ${draft.due_date ? `
-      <div class="field chips-row"><label>Reminders</label>
-        ${Object.entries(REMINDER_LABELS).map(([mins, label]) => `
-          <button class="chip chip-sm ${draft.reminders.includes(Number(mins)) ? "chip-active" : ""}"
-            data-action="draft-reminder" data-mins="${mins}">${label === "at due" ? "⏰ at due" : `🔔 ${label} before`}</button>`).join("")}
+      <div class="field"><label>Reminders</label>
+        <button class="drop-btn" data-action="reminders-toggle">
+          <ha-icon icon="mdi:bell-outline"></ha-icon>
+          ${draft.reminders.length
+            ? esc(draft.reminders.map((m) => REMINDER_LABELS[m]).join(", "))
+            : "None"}
+          <ha-icon class="pick-arrow" icon="mdi:chevron-${draft.showReminders ? "up" : "down"}"></ha-icon>
+        </button>
+        ${draft.showReminders ? `
+          <div class="drop-list">
+            ${Object.entries(REMINDER_LABELS).map(([mins, label]) => `
+              <button class="drop-opt ${draft.reminders.includes(Number(mins)) ? "drop-on" : ""}"
+                data-action="draft-reminder" data-mins="${mins}">
+                <ha-icon icon="${draft.reminders.includes(Number(mins)) ? "mdi:checkbox-marked" : "mdi:checkbox-blank-outline"}"></ha-icon>
+                ${label === "at due" ? "At due time" : `${label} before`}</button>`).join("")}
+          </div>` : ""}
       </div>` : ""}
 
       <div class="field"><label>Repeat</label>
-        <select data-role="recurrence">
-          ${RECURRENCE_OPTS.map(([v, l]) => `<option value="${v}" ${((rec.type || "") === v) ? "selected" : ""}>${l}</option>`).join("")}
-        </select>
+        <label class="pick pick-block">
+          <select data-role="recurrence">
+            ${RECURRENCE_OPTS.map(([v, l]) => `<option value="${v}" ${((rec.type || "") === v) ? "selected" : ""}>${l}</option>`).join("")}
+          </select>
+          <ha-icon class="pick-arrow" icon="mdi:chevron-down"></ha-icon>
+        </label>
         ${rec.type === "weekdays" ? `
           <div class="inline-row day-row">
             ${DAY_LETTERS.map((d, i) => `
@@ -124,22 +159,6 @@ export function renderTaskEditor(host, draft) {
             data-action="draft-priority" data-prio="${v}">${l}</button>`).join("")}
       </div>
 
-      <div class="field"><label>Icon</label>
-        <div class="icon-pick-row">
-          <button class="icon-btn big" data-action="icon-pick"><ha-icon icon="${esc(draft.icon)}"></ha-icon></button>
-          <input data-role="icon-query" type="text" placeholder="Search icons…" value="${esc(draft.iconQuery || "")}" />
-        </div>
-        ${draft.showIconPicker ? renderIconGrid(host, draft) : ""}
-      </div>
-
-      <div class="field"><label>Tags</label>
-        <div class="tag-row">
-          ${draft.tags.map((t, i) => `<span class="tag-pill">#${esc(t)}
-            <button data-action="draft-untag" data-index="${i}"><ha-icon icon="mdi:close"></ha-icon></button></span>`).join("")}
-          <input class="tag-input" data-role="tag-input" type="text" placeholder="add tag ↵" value="${esc(draft.tagInput)}" />
-        </div>
-      </div>
-
       <div class="field"><label>Steps</label>
         ${draft.subtasks.map((s, i) => `
           <div class="sub-row">
@@ -149,8 +168,9 @@ export function renderTaskEditor(host, draft) {
             <button class="icon-btn tiny" data-action="draft-sub-del" data-index="${i}"><ha-icon icon="mdi:close"></ha-icon></button>
           </div>`).join("")}
         <div class="sub-row">
-          <ha-icon class="sub-plus-icon" icon="mdi:plus-circle-outline"></ha-icon>
-          <input class="tag-input" data-role="sub-input" type="text" placeholder="Add a step ↵" value="${esc(draft.subInput)}" />
+          <input class="sub-title" data-role="sub-input" type="text" enterkeyhint="done"
+            placeholder="Add a step, press ↵ (as many as you like)" value="${esc(draft.subInput)}" />
+          <button class="icon-btn tiny" data-action="draft-sub-add" aria-label="Add step"><ha-icon icon="mdi:plus"></ha-icon></button>
         </div>
       </div>
 

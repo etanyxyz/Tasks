@@ -32,6 +32,7 @@ from .const import (
 )
 from .models import parse_due
 from .store import TasksStore
+from .ws_common import async_notify_devices
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -150,37 +151,47 @@ class ReminderManager:
     # Notification dispatch
     # ------------------------------------------------------------------
 
-    def _target_users(self, task: dict[str, Any]) -> list[str]:
-        """Users to notify: the owners, or everyone mapped when unassigned."""
-        devices: dict[str, str] = self._store.settings().get("notify_devices", {})
+    def _available_devices(self) -> list[str]:
+        """Every Companion-app notify entity (registry-based; renamed entities count)."""
+        return [d["id"] for d in async_notify_devices(self._hass)]
+
+    def _target_devices(self, task: dict[str, Any]) -> list[str]:
+        """Devices that should receive this task's notification.
+
+        Preference order: the owners' mapped devices → every mapped device
+        (unassigned task) → every available Companion device (nobody mapped
+        yet — works out of the box) → nothing (persistent fallback).
+        """
+        mapping: dict[str, str] = self._store.settings().get("notify_devices", {})
         owners = task.get("owners") or []
-        if owners:
-            return owners
-        return list(devices.keys())
+        owner_devices = [dev for dev, user in mapping.items() if user in owners]
+        if owner_devices:
+            return owner_devices
+        mapped = list(mapping.keys())
+        if mapped:
+            return mapped
+        return self._available_devices()
 
     async def _async_notify_task(
         self, task: dict[str, Any], title: str, message: str, actions: bool
     ) -> None:
-        """Notify every target user via their device, or persistent fallback."""
-        devices: dict[str, str] = self._store.settings().get("notify_devices", {})
-        targets = self._target_users(task)
-        if not targets:
+        """Notify every target device, or persistent fallback."""
+        devices = self._target_devices(task)
+        if not devices:
             await self._async_persistent(title, message, task["id"])
             return
-        for user_id in targets:
-            service = devices.get(user_id) or ""
-            if service.startswith("notify."):
-                try:
-                    await self._hass.services.async_call(
-                        "notify",
-                        service.removeprefix("notify."),
-                        self._notify_payload(task, title, message, actions),
-                        blocking=True,
-                    )
-                    continue
-                except Exception as err:  # noqa: BLE001 - notify must not break reminders
-                    _LOGGER.warning("Tasks notify via %s failed: %s", service, err)
-            await self._async_persistent(title, message, task["id"])
+        payload = self._notify_payload(task, title, message, actions)
+        for service in devices:
+            try:
+                await self._hass.services.async_call(
+                    "notify",
+                    service.removeprefix("notify."),
+                    payload,
+                    blocking=True,
+                )
+            except Exception as err:  # noqa: BLE001 - notify must not break reminders
+                _LOGGER.warning("Tasks notify via %s failed: %s", service, err)
+                await self._async_persistent(title, message, task["id"])
 
     def _notify_payload(
         self, task: dict[str, Any], title: str, message: str, actions: bool
@@ -290,27 +301,68 @@ class ReminderManager:
     async def _async_digest(self) -> None:
         """Per-owner summary of open tasks due today (or overdue)."""
         today = dt_util.now().date()
-        devices: dict[str, str] = self._store.settings().get("notify_devices", {})
-        users = {user.id: user.name for user in await self._hass.auth.async_get_users()}
-        for user_id in devices:
-            mine = [
-                task
-                for task in self._store.tasks()
-                if task["status"] == "open"
-                and (not task.get("owners") or user_id in task["owners"])
-                and task.get("due_date")
-                and datetime.fromisoformat(task["due_date"]).date() <= today
-            ]
-            if not mine:
-                continue
-            mine.sort(key=lambda task: task["due_date"])
+        mapping: dict[str, str] = self._store.settings().get("notify_devices", {})
+        users = {
+            user.id: user.name
+            for user in await self._hass.auth.async_get_users()
+            if user.is_active and not user.system_generated
+        }
+
+        def due_tasks(user_id: str | None) -> list[dict[str, Any]]:
+            return sorted(
+                (
+                    task
+                    for task in self._store.tasks()
+                    if task["status"] == "open"
+                    and (user_id is None or not task.get("owners") or user_id in task["owners"])
+                    and task.get("due_date")
+                    and datetime.fromisoformat(task["due_date"]).date() <= today
+                ),
+                key=lambda task: task["due_date"],
+            )
+
+        def digest_text(mine: list[dict[str, Any]]) -> tuple[str, str]:
             lines = [f"• {task['title']}" for task in mine[:10]]
             message = "\n".join(lines)
             if len(mine) > 10:
                 message += f"\n…and {len(mine) - 10} more"
-            title = f"📋 {len(mine)} task(s) due today"
-            service = devices.get(user_id) or ""
-            if service.startswith("notify."):
+            return f"📋 {len(mine)} task(s) due today", message
+
+        available = self._available_devices()
+
+        if not mapping:
+            # Nobody mapped yet: one combined digest to every device (or
+            # persistent notifications when there are no devices at all).
+            mine = due_tasks(None)
+            if not mine:
+                return
+            title, message = digest_text(mine)
+            if available:
+                for service in available:
+                    try:
+                        await self._hass.services.async_call(
+                            "notify",
+                            service.removeprefix("notify."),
+                            {"title": title, "message": message,
+                             "data": {"tag": f"{DOMAIN}-digest", "url": f"/{DOMAIN}"}},
+                            blocking=True,
+                        )
+                    except Exception as err:  # noqa: BLE001
+                        _LOGGER.warning("Tasks digest via %s failed: %s", service, err)
+                        await self._async_persistent(title, message, "digest")
+            else:
+                await self._async_persistent(title, message, "digest")
+            return
+
+        for user_id, user_name in users.items():
+            user_devices = [dev for dev, u in mapping.items() if u == user_id]
+            if not user_devices:
+                continue
+            mine = due_tasks(user_id)
+            if not mine:
+                continue
+            title, message = digest_text(mine)
+            for service in user_devices:
                 try:
                     await self._hass.services.async_call(
                         "notify",
@@ -319,10 +371,9 @@ class ReminderManager:
                          "data": {"tag": f"{DOMAIN}-digest", "url": f"/{DOMAIN}"}},
                         blocking=True,
                     )
-                    continue
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.warning("Tasks digest via %s failed: %s", service, err)
-            await self._async_persistent(title, message, f"digest-{user_id}")
+                    await self._async_persistent(title, message, f"digest-{user_id}")
         _LOGGER.debug("Tasks daily digest sent (%d user(s))", len(devices))
 
 

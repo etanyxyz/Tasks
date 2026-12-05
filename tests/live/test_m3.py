@@ -96,7 +96,7 @@ async def main():
     # 6. daily digest fires ~1 min from now (fake notify service -> persistent fallback)
     digest_at = ((await _ha_local()) + timedelta(minutes=1)).strftime("%H:%M")
     await ws.call("tasks/settings/update", digest_enabled=True, digest_time=digest_at,
-                  notify_devices={ETANY_ID: "notify.nonexistent_device"})
+                  notify_devices={"notify.nonexistent_device": ETANY_ID})
     await asyncio.sleep(2)
     print("waiting 70s for digest...")
     await asyncio.sleep(40)

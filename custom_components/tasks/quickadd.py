@@ -60,12 +60,12 @@ def parse_quickadd(
 ) -> dict[str, Any]:
     """Parse a quick-add string into task fields + cleaned title.
 
-    Returns ``{"title", "owners", "tags", "priority", "list_id",
-    "recurrence", "due_date", "due_time"}`` (None values where nothing was
-    recognised).
+    Returns ``{"title", "owners", "priority", "list_id", "recurrence",
+    "due_date", "due_time"}`` (None values where nothing was recognised).
+    ``tags`` is still returned (always empty) for API compatibility; the
+    ``#tag`` feature was removed from the UI.
     """
     owners: list[str] = []
-    tags: list[str] = []
     priority: str | None = None
     list_id: str | None = None
 
@@ -75,7 +75,7 @@ def parse_quickadd(
             owners.append(user["id"])
     text = _OWNER_RE.sub(" ", text)
 
-    tags = [match.group(1).lower() for match in _TAG_RE.finditer(text)]
+    # legacy "#tag" tokens are stripped from the title but not stored
     text = _TAG_RE.sub(" ", text)
 
     match = _PRIORITY_RE.search(text)
@@ -105,7 +105,7 @@ def parse_quickadd(
     return {
         "title": title,
         "owners": owners,
-        "tags": tags,
+        "tags": [],
         "priority": priority,
         "list_id": list_id,
         "recurrence": recurrence,

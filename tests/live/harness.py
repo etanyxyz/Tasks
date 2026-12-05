@@ -75,7 +75,7 @@ class WSClient:
         self._events: dict[int, list] = {}
 
     async def connect(self):
-        self._ws = await self._session.ws_connect(WS)
+        self._ws = await self._session.ws_connect(WS, max_msg_size=0)
         hello = await self._ws.receive_json()
         assert hello["type"] == "auth_required", hello
         await self._ws.send_json({"type": "auth", "access_token": self._token})

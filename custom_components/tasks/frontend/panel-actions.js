@@ -2,12 +2,11 @@
  * Action wiring: single delegated listener on the shadow root. Views render
  * data-action attributes; this module maps them to optimistic mutations.
  */
-import { esc, debounce, initials } from "./panel-util.js?v=0.1.13";
-import { newDraft, draftFromParse } from "./panel-editor.js?v=0.1.13";
-import { renderParsePreviewOnly } from "./panel-view.js?v=0.1.13";
-import { renderHistory } from "./panel-views2.js?v=0.1.13";
-import { searchIcons } from "./panel-icons.js?v=0.1.13";
-import { attachDrag } from "./panel-dnd.js?v=0.1.13";
+import { esc, initials } from "./panel-util.js?v=0.1.16";
+import { newDraft, draftFromParse } from "./panel-editor.js?v=0.1.16";
+import { renderHistory } from "./panel-views2.js?v=0.1.16";
+import { searchIcons } from "./panel-icons.js?v=0.1.16";
+import { attachDrag } from "./panel-dnd.js?v=0.1.16";
 
 export function attachActions(host) {
   const root = host.shadowRoot;
@@ -31,34 +30,17 @@ export function attachActions(host) {
 async function run(host, action, el, ev) {
   switch (action) {
     case "nav":
-      host._view = el.dataset.nav;
-      host._smart = host._smart || "all";
+      host._navigate(el.dataset.nav, null, { root: true });
       if (host._view === "stats") host._loadStats().then(() => host._render()).catch((e) => console.error("[tasks] stats", e));
-      host._render();
+      break;
+
+    case "back":
+      host._goBack();
       break;
 
     case "smart":
       host._smart = el.dataset.smart;
       host._render();
-      break;
-
-    case "toggle-filters":
-      host._filtersOpen = !host._filtersOpen;
-      host._render();
-      break;
-
-    case "owner-filter":
-      host._ownerFilter = host._ownerFilter === el.dataset.owner ? null : el.dataset.owner || null;
-      host._render();
-      break;
-
-    case "tag-filter":
-      host._tagFilter = host._tagFilter === el.dataset.tag ? null : el.dataset.tag || null;
-      host._render();
-      break;
-
-    case "quick-add":
-      await submitQuickAdd(host);
       break;
 
     case "toggle-done": {
@@ -84,16 +66,34 @@ async function run(host, action, el, ev) {
       break;
 
     case "new-task":
+      host._parsePreview = null;
       host._draft = newDraft(host, null, el.dataset.list || host._currentListId());
       host._render();
       break;
 
+    case "smart-apply":
+      await applySmart(host);
+      break;
+
     case "editor-close":
       host._draft = null;
+      host._parsePreview = null;
       host._render();
       break;
 
     /* ----- task editor ----- */
+    case "reminders-toggle":
+      host._draft.showReminders = !host._draft.showReminders;
+      host._render();
+      break;
+
+    case "draft-reminder": {
+      const mins = Number(el.dataset.mins);
+      const r = host._draft.reminders;
+      host._draft.reminders = r.includes(mins) ? r.filter((x) => x !== mins) : [...r, mins].sort((a, b) => a - b);
+      host._render();
+      break;
+    }
     case "draft-list":
       host._draft.list_id = el.dataset.list;
       host._render();
@@ -117,14 +117,6 @@ async function run(host, action, el, ev) {
       host._draft.due_time = null;
       host._render();
       break;
-
-    case "draft-reminder": {
-      const mins = Number(el.dataset.mins);
-      const r = host._draft.reminders;
-      host._draft.reminders = r.includes(mins) ? r.filter((x) => x !== mins) : [...r, mins].sort((a, b) => a - b);
-      host._render();
-      break;
-    }
 
     case "draft-weekday": {
       const d = Number(el.dataset.day);
@@ -150,17 +142,12 @@ async function run(host, action, el, ev) {
         host._draft.iconResults = searchIcons("");
       }
       host._render();
-      focusRole(host, "icon-query");
+      if (host._draft.showIconPicker) focusRole(host, "icon-query");
       break;
 
     case "icon-choose":
       host._draft.icon = el.dataset.icon;
       host._draft.showIconPicker = false;
-      host._render();
-      break;
-
-    case "draft-untag":
-      host._draft.tags.splice(Number(el.dataset.index), 1);
       host._render();
       break;
 
@@ -174,6 +161,10 @@ async function run(host, action, el, ev) {
     case "draft-sub-del":
       host._draft.subtasks.splice(Number(el.dataset.index), 1);
       host._render();
+      break;
+
+    case "draft-sub-add":
+      addStep(host, el);
       break;
 
     case "task-save":
@@ -190,9 +181,7 @@ async function run(host, action, el, ev) {
 
     /* ----- lists ----- */
     case "goto-list":
-      host._view = "list";
-      host._openListId = el.dataset.list;
-      host._render();
+      host._navigate("list", el.dataset.list);
       break;
 
     case "add-list":
@@ -246,6 +235,30 @@ async function run(host, action, el, ev) {
       host._mutate(() => { host._settings = { ...host._settings, digest_enabled: enabled }; }, "tasks/settings/update", { digest_enabled: enabled });
       break;
     }
+
+    case "refresh-devices":
+      host._testResult = null;
+      await host._refreshDevices();
+      host._render();
+      break;
+
+    case "notify-test": {
+      const dev = el.dataset.device;
+      host._testResult = { dev, ok: false, err: "sending…" };
+      host._render();
+      try {
+        await host._hass.callService("notify", dev.replace(/^notify\./, ""), {
+          title: "Tasks: test notification",
+          message: "Push reminders from Tasks are working ✔",
+          data: { tag: "tasks-test" },
+        });
+        host._testResult = { dev, ok: true };
+      } catch (err) {
+        host._testResult = { dev, ok: false, err: String(err?.message || err) };
+      }
+      host._render();
+      break;
+    }
     default:
       break;
   }
@@ -258,11 +271,6 @@ async function run(host, action, el, ev) {
 function onInput(host, ev) {
   const role = ev.target.dataset.role;
   const v = ev.target.value;
-  if (role === "qa-input") {
-    host._qaText = v;
-    previewParse(host, v);
-    return;
-  }
   if (role === "search") {
     host._histSearch = v;
     const area = host.shadowRoot.querySelector('[data-role="hist-area"]');
@@ -275,6 +283,12 @@ function onInput(host, ev) {
     case "title": d.title = v; break;
     case "notes": d.notes = v; break;
     case "list-name": d.name = v; break;
+    case "sub-input": d.subInput = v; break;
+    case "sub-title": {
+      const s = d.subtasks[Number(ev.target.dataset.index)];
+      if (s) s.title = v;
+      break;
+    }
     case "icon-query":
       d.iconQuery = v;
       d.iconResults = searchIcons(v);
@@ -298,9 +312,15 @@ function onChange(host, ev) {
     host._render();
     return;
   }
+  if (role === "smart-select") {
+    host._smart = v;
+    host._render();
+    return;
+  }
   const d = host._draft;
   if (!d) return;
   switch (role) {
+    case "draft-list-select": d.list_id = v; break;
     case "due-date": d.due_date = v || null; host._render(); break;
     case "due-time": d.due_time = v || null; break;
     case "recurrence":
@@ -318,91 +338,48 @@ function onChange(host, ev) {
 function onKeydown(host, ev) {
   const role = ev.target.dataset.role;
   if (ev.key === "Escape") {
-    if (host._draft) { host._draft = null; host._render(); }
+    if (host._draft) { host._draft = null; host._parsePreview = null; host._render(); }
     return;
   }
   if (ev.key !== "Enter") return;
 
-  if (role === "qa-input") { ev.preventDefault(); submitQuickAdd(host); return; }
+  if (role === "smart-input") { ev.preventDefault(); applySmart(host); return; }
   if (!host._draft) return;
-  const d = host._draft;
   if (role === "title") { ev.preventDefault(); saveTask(host); return; }
-  if (role === "tag-input") {
-    ev.preventDefault();
-    const tag = ev.target.value.trim().toLowerCase().replace(/^#/, "");
-    if (tag && !d.tags.includes(tag)) { d.tags = [...d.tags, tag]; d.tagInput = ""; host._render(); focusRole(host, "tag-input"); }
-    return;
-  }
-  if (role === "sub-input") {
-    ev.preventDefault();
-    const title = ev.target.value.trim();
-    if (title) { d.subtasks = [...d.subtasks, { title, done: false }]; d.subInput = ""; host._render(); focusRole(host, "sub-input"); }
-    return;
-  }
+  if (role === "sub-input") { ev.preventDefault(); addStep(host); return; }
   if (role === "sub-title") {
     ev.preventDefault();
     saveTask(host);
   }
 }
 
+async function applySmart(host) {
+  const input = host.shadowRoot.querySelector('[data-role="smart-input"]');
+  const text = (input?.value || "").trim();
+  if (!text || !host._draft) return;
+  try {
+    const parsed = await host._api("tasks/parse", { text, list_id: host._draft.list_id || undefined });
+    draftFromParse(host._draft, parsed);
+    host._render();
+  } catch (err) {
+    console.error("[tasks] smart apply failed", err);
+  }
+}
+
+function addStep(host, el) {
+  const d = host._draft;
+  const input = host.shadowRoot.querySelector('[data-role="sub-input"]');
+  const title = ((input && input.value) || d.subInput || "").trim();
+  if (!title) return;
+  d.subtasks = [...d.subtasks, { title, done: false }];
+  d.subInput = "";
+  host._render();
+  focusRole(host, "sub-input");
+}
+
 /* ------------------------------------------------------------------ */
 /* flows                                                              */
 /* ------------------------------------------------------------------ */
-
-const previewParse = debounce(async (host, text) => {
-  if (text.trim().length < 3) { clearPreview(host); return; }
-  try {
-    const parsed = await host._api("tasks/parse", { text, list_id: host._currentListId() || undefined });
-    const input = host.shadowRoot.querySelector('[data-role="qa-input"]');
-    if (!input || input.value !== text) return; // stale
-    host._parsePreview = parsed;
-    const slot = host.shadowRoot.querySelector('[data-role="qa-preview-slot"]');
-    if (slot) slot.innerHTML = renderParsePreviewOnly(host, parsed);
-  } catch {
-    /* preview is best-effort */
-  }
-}, 350);
-
-function clearPreview(host) {
-  host._parsePreview = null;
-  const slot = host.shadowRoot.querySelector('[data-role="qa-preview-slot"]');
-  if (slot) slot.innerHTML = "";
-}
-
-async function submitQuickAdd(host) {
-  const input = host.shadowRoot.querySelector('[data-role="qa-input"]');
-  const text = (input?.value || "").trim();
-  if (!text) return;
-  if (input) input.value = "";
-  host._qaText = "";
-  clearPreview(host);
-  try {
-    const parsed = await host._api("tasks/parse", { text, list_id: host._currentListId() || undefined });
-    const listId = parsed.list_id || host._currentListId() || host._lists[0]?.id;
-    if (!listId) return;
-    const tempId = `tmp-${Date.now()}`;
-    host._mutate(
-      () => {
-        host._tasks = [...host._tasks, {
-          id: tempId, list_id: listId, title: parsed.title || text, status: "open",
-          due_date: parsed.due_date || null, due_time: parsed.due_time || null,
-          priority: parsed.priority || "normal", owners: parsed.owners || [],
-          tags: parsed.tags || [], reminders: host._settings?.default_reminders || [],
-          subtasks: [], icon: "mdi:checkbox-blank-circle-outline", notes: "", recurrence: parsed.recurrence || null, order: 0,
-        }];
-      },
-      "tasks/add",
-      {
-        list_id: listId, title: parsed.title || text, due_date: parsed.due_date, due_time: parsed.due_time,
-        priority: parsed.priority, owners: parsed.owners, tags: parsed.tags,
-        recurrence: parsed.recurrence,
-        reminders: (host._settings?.default_reminders || []).length ? host._settings.default_reminders : undefined,
-      }
-    );
-  } catch (err) {
-    console.error("[tasks] quick add failed", err);
-  }
-}
 
 async function saveTask(host) {
   const d = host._draft;
@@ -412,7 +389,7 @@ async function saveTask(host) {
   const fields = {
     title: d.title.trim(), notes: d.notes, icon: d.icon, owners: d.owners,
     due_date: d.due_date, due_time: d.due_time || null, reminders: d.reminders,
-    recurrence: d.recurrence, priority: d.priority, tags: d.tags, subtasks: d.subtasks,
+    recurrence: d.recurrence, priority: d.priority, subtasks: d.subtasks,
   };
   // strip empty strings → backend treats "" as invalid ISO
   if (!fields.due_date) fields.due_date = null;

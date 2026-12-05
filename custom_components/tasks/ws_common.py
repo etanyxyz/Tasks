@@ -1,11 +1,14 @@
 """Shared helpers for the Tasks WebSocket commands."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util import dt as dt_util
 
@@ -46,8 +49,35 @@ async def build_state(hass: HomeAssistant, store: TasksStore) -> dict[str, Any]:
         "tasks": store.tasks(),
         "settings": store.settings(),
         "users": await async_users(hass),
+        "notify_devices": async_notify_devices(hass),
         "server_now": dt_util.utcnow().isoformat(),
     }
+
+
+def async_notify_devices(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Companion-app notify entities, as {id, name} for the panel and router.
+
+    Detection is by entity-registry platform, not entity_id: users can (and
+    do) rename `notify.mobile_app_*` entities, which would make a perfectly
+    working phone invisible to a prefix check.
+    """
+    registry = er.async_get(hass)
+    devices = []
+    for entry in registry.entities.values():
+        if entry.platform != "mobile_app" or entry.disabled_by:
+            continue
+        if entry.entity_id.split(".", 1)[0] != "notify":
+            continue
+        state = hass.states.get(entry.entity_id)
+        name = entry.name or (state.attributes.get("friendly_name") if state else None)
+        if not name and entry.device_id:
+            dev = dr.async_get(hass).devices.get(entry.device_id)
+            name = dev.name_by_user or dev.name if dev else None
+        name = name or entry.original_name or entry.entity_id.split(".", 1)[1]
+        name = re.sub(r"^mobile[_-]?app[_-]?|^mobile_app[_-]?|^companion[_-]?", "", name, flags=re.IGNORECASE)
+        name = name.replace("_", " ").strip() or entry.entity_id
+        devices.append({"id": entry.entity_id, "name": name})
+    return devices
 
 
 def send_state(

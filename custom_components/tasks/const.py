@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 DOMAIN = "tasks"
-VERSION = "0.1.13"
+VERSION = "0.1.16"
 
 # Frontend panel: webcomponent name, sidebar URL and cache-busted module URL.
 # Assets are served from frontend/ under /tasks-assets/.
