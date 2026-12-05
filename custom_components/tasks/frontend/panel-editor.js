@@ -2,8 +2,8 @@
  * Task editor sheet builder (also used for the list editor via panel-view).
  * Draft fields mirror the backend task shape; strings are local wall-clock.
  */
-import { esc, initials, avatarColor, addDays, localDayKey, recLabel } from "./panel-util.js?v=0.1.20";
-import { REMINDER_LABELS, renderIconGrid } from "./panel-view.js?v=0.1.20";
+import { esc, initials, avatarColor, addDays, localDayKey, recLabel } from "./panel-util.js?v=0.1.22";
+import { REMINDER_LABELS, renderIconGrid } from "./panel-view.js?v=0.1.22";
 
 /** Chips showing what the smart text parsed; tap the bar to apply. */
 export function renderSmartPreviewOnly(host, p) {
@@ -115,13 +115,13 @@ export function renderTaskEditor(host, draft) {
       ${draft.showIconPicker ? `
         <div class="field icon-picker-field">${renderIconGrid(host, draft)}</div>` : ""}
 
-      <div class="field chips-row"><label>Owner</label>
+      <div class="field chips-row owner-row"><label>Owner</label>
         ${host._users.map((u) => `
           <button class="chip chip-sm ${draft.owners.includes(u.id) ? "chip-active" : ""}"
             data-action="draft-owner" data-owner="${u.id}">
             <span class="avatar avatar-xs" style="background:${avatarColor(u.id)}">${esc(initials(u.name))}</span>
             ${esc(u.name)}</button>`).join("")}
-        ${draft.owners.length ? "" : '<span class="hint">nobody → shared</span>'}
+        <span class="hint" ${draft.owners.length ? 'style="display:none"' : ""}>nobody → shared</span>
       </div>
 
       <div class="field-row">
@@ -139,22 +139,21 @@ export function renderTaskEditor(host, draft) {
       </div>
 
       ${draft.due_date ? `
-      <div class="field"><label>Reminders</label>
+      <div class="field reminders-field ${draft.showReminders ? "open" : ""}"><label>Reminders</label>
         <button class="drop-btn" data-action="reminders-toggle">
           <ha-icon icon="mdi:bell-outline"></ha-icon>
-          ${draft.reminders.length
+          <span class="drop-label">${draft.reminders.length
             ? esc(draft.reminders.map((m) => REMINDER_LABELS[m]).join(", "))
-            : "None"}
+            : "None"}</span>
           <ha-icon class="pick-arrow" icon="mdi:chevron-${draft.showReminders ? "up" : "down"}"></ha-icon>
         </button>
-        ${draft.showReminders ? `
-          <div class="drop-list">
-            ${Object.entries(REMINDER_LABELS).map(([mins, label]) => `
-              <button class="drop-opt ${draft.reminders.includes(Number(mins)) ? "drop-on" : ""}"
-                data-action="draft-reminder" data-mins="${mins}">
-                <ha-icon icon="${draft.reminders.includes(Number(mins)) ? "mdi:checkbox-marked" : "mdi:checkbox-blank-outline"}"></ha-icon>
-                ${label === "at due" ? "At due time" : `${label} before`}</button>`).join("")}
-          </div>` : ""}
+        <div class="drop-list">
+          ${Object.entries(REMINDER_LABELS).map(([mins, label]) => `
+            <button class="drop-opt ${draft.reminders.includes(Number(mins)) ? "drop-on" : ""}"
+              data-action="draft-reminder" data-mins="${mins}">
+              <ha-icon icon="${draft.reminders.includes(Number(mins)) ? "mdi:checkbox-marked" : "mdi:checkbox-blank-outline"}"></ha-icon>
+              ${label === "at due" ? "At due time" : `${label} before`}</button>`).join("")}
+        </div>
       </div>` : ""}
 
       <div class="field"><label>Repeat</label>

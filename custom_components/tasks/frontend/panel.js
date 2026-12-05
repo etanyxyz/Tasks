@@ -2,15 +2,15 @@
  * TasksPanel — root custom element for the HA sidebar panel.
  * Vanilla JS, mixin-composed: data (WS + live subscription) and actions.
  */
-import { dataMixin } from "./panel-data.js?v=0.1.20";
-import { attachActions } from "./panel-actions.js?v=0.1.20";
-import { esc } from "./panel-util.js?v=0.1.20";
+import { dataMixin } from "./panel-data.js?v=0.1.22";
+import { attachActions } from "./panel-actions.js?v=0.1.22";
+import { esc } from "./panel-util.js?v=0.1.22";
 import {
   renderTopbar, renderFilterBar, renderTaskSection,
   filterAndSortTasks, renderListsHome, renderListEditorForm, refreshCountdowns,
-} from "./panel-view.js?v=0.1.20";
-import { renderTaskEditor } from "./panel-editor.js?v=0.1.20";
-import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.20";
+} from "./panel-view.js?v=0.1.22";
+import { renderTaskEditor } from "./panel-editor.js?v=0.1.22";
+import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.22";
 
 const BASE = class extends HTMLElement {
   /** HA panel_custom assigns hass/narrow/panel/route as element properties. */
@@ -295,6 +295,25 @@ const BASE = class extends HTMLElement {
     return `
       <div class="sheet-backdrop" data-action="editor-close"></div>
       <div class="sheet">${form}</div>`;
+  }
+
+  /**
+   * Re-render ONLY the open editor sheet, preserving its scroll position.
+   * Used for draft changes that alter the sheet's structure (adding a step,
+   * opening the icon grid, revealing the reminders field). Avoids rebuilding
+   * the whole app — which flickered the sheet and threw away scroll/focus.
+   */
+  _renderSheet() {
+    const sheet = this.shadowRoot.querySelector(".sheet");
+    if (!sheet || !this._draft) return this._render();
+    const top = sheet.querySelector(".sheet-body")?.scrollTop || 0;
+    const form =
+      this._draft.mode === "list"
+        ? renderListEditorForm(this, this._draft)
+        : renderTaskEditor(this, this._draft);
+    sheet.innerHTML = form;
+    const body = sheet.querySelector(".sheet-body");
+    if (body) body.scrollTop = top;
   }
 };
 

@@ -547,10 +547,11 @@ code {
 }
 .drop-btn .pick-arrow { position: static; margin-left: auto; }
 .drop-list {
-  margin-top: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px;
+  margin-top: 6px; display: none; grid-template-columns: 1fr 1fr; gap: 2px 10px;
   background: var(--t-card); border: 1px solid var(--t-line);
   border-radius: 12px; padding: 6px;
 }
+.reminders-field.open .drop-list { display: grid; }
 .drop-opt {
   display: flex; align-items: center; gap: 7px; border: 0; background: transparent;
   border-radius: 8px; padding: 8px 9px; font: inherit; font-size: 13.5px;
