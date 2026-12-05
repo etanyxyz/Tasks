@@ -19,6 +19,8 @@ from .models import (
     normalise_recurrence,
     now_iso,
     parse_due,
+    validate_due_date,
+    validate_due_time,
 )
 
 # Task fields accepted on add/update (besides title/list_id).
@@ -160,18 +162,36 @@ class Crud:
                 rule = entry.get("recurrence")
                 if rule:
                     spawned = self._spawn_next(entry, rule, user_id)
+                    entry["spawned_id"] = spawned["id"]
         elif entry["status"] == "completed":
             entry["status"] = "open"
             entry["completed_at"] = None
             entry["completed_by"] = None
+            # Undoing a completion also removes the auto-spawned next
+            # occurrence, so no duplicate open task is left behind.
+            spawned_id = entry.pop("spawned_id", None)
+            if spawned_id:
+                spawned_task = self.task(spawned_id)
+                if spawned_task is not None and spawned_task["status"] == "open":
+                    self.data["tasks"].remove(spawned_task)
         return entry, spawned
 
     def _spawn_next(
         self, task: dict[str, Any], rule: dict[str, Any], user_id: str | None
     ) -> dict[str, Any]:
-        """Create the next occurrence of a recurring task."""
+        """Create the next occurrence of a recurring task.
+
+        The due date advances by the rule until it lies in the future, so
+        completing a long-overdue task catches up instead of spawning another
+        past-due occurrence.
+        """
         base = parse_due(task, self._hass) or dt_util.now()
+        now = dt_util.now()
         nxt = next_occurrence(rule, base, self._hass)
+        for _ in range(1000):  # safety cap (~2.7 years of daily steps)
+            if nxt > now:
+                break
+            nxt = next_occurrence(rule, nxt, self._hass)
         clone = dict(task)
         clone.update(
             {
@@ -182,6 +202,7 @@ class Crud:
                 "completed_at": None,
                 "completed_by": None,
                 "snoozed_until": None,
+                "spawned_id": None,
                 "due_date": nxt.date().isoformat(),
                 "due_time": task.get("due_time"),
                 "subtasks": [
@@ -272,9 +293,9 @@ class Crud:
             elif key == "owners":
                 entry["owners"] = [str(owner) for owner in (value or [])]
             elif key == "due_date":
-                entry["due_date"] = value or None
+                entry["due_date"] = validate_due_date(value)
             elif key == "due_time":
-                entry["due_time"] = value or None
+                entry["due_time"] = validate_due_time(value)
             elif key == "reminders":
                 entry["reminders"] = sorted(
                     {int(minutes) for minutes in (value or []) if int(minutes) >= 0}

@@ -43,21 +43,47 @@ def parse_due(task: dict[str, Any], hass: HomeAssistant) -> datetime | None:
 
     ``due_date`` is a local ``YYYY-MM-DD`` string; ``due_time`` an optional
     local ``HH:MM``. Date-only tasks anchor at DATE_ONLY_ANCHOR (09:00).
+    Out-of-range stored values are clamped so legacy/corrupt data can never
+    crash reminder scheduling or todo refreshes.
     """
     due_date = task.get("due_date")
     if not due_date:
         return None
     try:
         day = date.fromisoformat(due_date)
-    except ValueError:
+    except (TypeError, ValueError):
         return None
     time_str = task.get("due_time") or DATE_ONLY_ANCHOR
     try:
         hour, minute = (int(part) for part in time_str.split(":")[:2])
     except (ValueError, AttributeError):
         hour, minute = 9, 0
+    hour = max(0, min(23, hour))
+    minute = max(0, min(59, minute))
     tz = dt_util.get_time_zone(hass.config.time_zone)
     return datetime(day.year, day.month, day.day, hour, minute, tzinfo=tz)
+
+
+def validate_due_date(value: Any) -> str | None:
+    """Validate a due date input; return ISO string or None, raise on garbage."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError(f"invalid due_date: {value!r} (expected YYYY-MM-DD)")
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"invalid due_date: {value!r} (not a real date)") from None
+    return value
+
+
+def validate_due_time(value: Any) -> str | None:
+    """Validate a due time input; return HH:MM or None, raise on garbage."""
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+        raise ValueError(f"invalid due_time: {value!r} (expected HH:MM, 24-hour)")
+    return value
 
 
 def normalise_priority(value: Any) -> str:
@@ -83,7 +109,11 @@ def normalise_recurrence(value: Any) -> dict[str, Any] | None:
     if rtype == "weekdays":
         days = value.get("weekdays") or []
         rule["weekdays"] = sorted(
-            {int(d) for d in days if isinstance(d, (int, float)) and 0 <= int(d) <= 6}
+            {
+                int(d)
+                for d in days
+                if isinstance(d, (int, float)) and not isinstance(d, bool) and 0 <= int(d) <= 6
+            }
         )
         if not rule["weekdays"]:
             return None

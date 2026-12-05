@@ -26,7 +26,6 @@ from .const import PRIORITIES
 _OWNER_RE = re.compile(r"@([\w.-]+)")
 _TAG_RE = re.compile(r"#([\w-]+)")
 _PRIORITY_RE = re.compile(r"!(low|normal|high|urgent|[1-4])\b", re.IGNORECASE)
-_LIST_RE = re.compile(r"~([\w &'-]+?)(?=\s+[@#!~]|\s*$)")
 _PRIORITY_NUM = {"1": "low", "2": "normal", "3": "high", "4": "urgent"}
 
 _DAY_PREFIX = {
@@ -69,11 +68,17 @@ def parse_quickadd(
     priority: str | None = None
     list_id: str | None = None
 
+    # Strip only @tokens that actually matched a user, so email-like text
+    # ("a@b.com") survives when no such user exists.
+    spans: list[tuple[int, int]] = []
     for match in _OWNER_RE.finditer(text):
         user = _match_user(match.group(1), users)
-        if user is not None and user["id"] not in owners:
-            owners.append(user["id"])
-    text = _OWNER_RE.sub(" ", text)
+        if user is not None:
+            if user["id"] not in owners:
+                owners.append(user["id"])
+            spans.append(match.span())
+    for start, end in reversed(spans):
+        text = text[:start] + " " + text[end:]
 
     # legacy "#tag" tokens are stripped from the title but not stored
     text = _TAG_RE.sub(" ", text)
@@ -86,14 +91,7 @@ def parse_quickadd(
             priority = None
         text = _PRIORITY_RE.sub(" ", text)
 
-    match = _LIST_RE.search(text)
-    if match:
-        wanted = " ".join(match.group(1).lower().split())
-        for entry in lists:
-            if " ".join(entry["name"].lower().split()) == wanted:
-                list_id = entry["id"]
-                break
-        text = _LIST_RE.sub(" ", text)
+    list_id, text = _extract_list(text, lists)
 
     recurrence, text = _parse_recurrence(text)
     due_date, due_time, title = _parse_when(hass, text)
@@ -112,6 +110,44 @@ def parse_quickadd(
         "due_date": due_date,
         "due_time": due_time,
     }
+
+
+def _extract_list(text: str, lists: list[dict[str, Any]]) -> tuple[str | None, str]:
+    """Resolve a ``~list`` token and remove it from the text.
+
+    Known list names are matched explicitly after ``~`` (longest name wins,
+    flexible whitespace, case-insensitive). An unknown ``~word`` strips only
+    that single token — never the date/recurrence phrases that follow it.
+    """
+    list_id: str | None = None
+    pieces: list[str] = []
+    pos = 0
+    for marker in re.finditer(r"~", text):
+        if marker.start() < pos:
+            continue
+        rest = text[marker.end():]
+        best_end = 0
+        best_id: str | None = None
+        for entry in lists:
+            name = entry.get("name") or ""
+            if not name.strip():
+                continue
+            pattern = r"\s+".join(re.escape(word) for word in name.split())
+            match = re.match(pattern + r"(?=\s|$|[.,!?;:])", rest, re.IGNORECASE)
+            if match and match.end() > best_end:
+                best_end = match.end()
+                best_id = entry["id"]
+        pieces.append(text[pos:marker.start()])
+        if best_id is not None:
+            if list_id is None:
+                list_id = best_id
+            pos = marker.end() + best_end
+        else:
+            token = re.match(r"[\w&'-]+", rest)
+            pos = marker.end() + (token.end() if token else 0)
+        pieces.append(" ")
+    pieces.append(text[pos:])
+    return list_id, " ".join("".join(pieces).split())
 
 
 def _parse_recurrence(text: str) -> tuple[dict[str, Any] | None, str]:

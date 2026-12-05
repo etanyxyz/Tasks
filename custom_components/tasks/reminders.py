@@ -15,7 +15,7 @@ restarts never lose or duplicate reminders (past times are simply skipped).
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.core import Event, HomeAssistant, callback
@@ -47,7 +47,13 @@ def reminder_times(task: dict[str, Any], hass: HomeAssistant) -> list[datetime]:
     due = parse_due(task, hass)
     if due is None:
         return []
-    times = [due - timedelta(minutes=int(offset)) for offset in task.get("reminders", [])]
+    times = []
+    for offset in task.get("reminders", []):
+        try:
+            minutes = int(offset)
+        except (TypeError, ValueError):
+            continue  # legacy/corrupt offset — skip rather than break scheduling
+        times.append(due - timedelta(minutes=minutes))
     return sorted(set(times))
 
 
@@ -142,7 +148,7 @@ class ReminderManager:
             if when >= due:
                 message = f"{task['title']} is due now"
             else:
-                message = f"{task['title']} — due {_format_due(due)}"
+                message = f"{task['title']} — due {_format_due(due, bool(task.get('due_time')))}"
         else:
             message = task["title"]
         await self._async_notify_task(task, "⏰ Task reminder", message, actions=True)
@@ -240,7 +246,7 @@ class ReminderManager:
         if action.startswith(ACTION_DONE):
             uid = action.removeprefix(ACTION_DONE)
             try:
-                self._store.set_completed(uid, True, None)
+                self._store.set_completed(uid, True, event.context.user_id)
             except ValueError:
                 return
             await commit(self._hass, self._store)
@@ -309,17 +315,22 @@ class ReminderManager:
         }
 
         def due_tasks(user_id: str | None) -> list[dict[str, Any]]:
-            return sorted(
-                (
-                    task
-                    for task in self._store.tasks()
-                    if task["status"] == "open"
-                    and (user_id is None or not task.get("owners") or user_id in task["owners"])
-                    and task.get("due_date")
-                    and datetime.fromisoformat(task["due_date"]).date() <= today
-                ),
-                key=lambda task: task["due_date"],
-            )
+            result = []
+            for task in self._store.tasks():
+                if task["status"] != "open":
+                    continue
+                if user_id is not None and task.get("owners") and user_id not in task["owners"]:
+                    continue
+                raw = task.get("due_date")
+                if not raw:
+                    continue
+                try:
+                    day = date.fromisoformat(raw)
+                except (TypeError, ValueError):
+                    continue  # malformed stored date must not abort the digest
+                if day <= today:
+                    result.append(task)
+            return sorted(result, key=lambda task: task["due_date"])
 
         def digest_text(mine: list[dict[str, Any]]) -> tuple[str, str]:
             lines = [f"• {task['title']}" for task in mine[:10]]
@@ -354,6 +365,7 @@ class ReminderManager:
                 await self._async_persistent(title, message, "digest")
             return
 
+        notified = 0
         for user_id, user_name in users.items():
             user_devices = [dev for dev, u in mapping.items() if u == user_id]
             if not user_devices:
@@ -374,15 +386,16 @@ class ReminderManager:
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.warning("Tasks digest via %s failed: %s", service, err)
                     await self._async_persistent(title, message, f"digest-{user_id}")
-        _LOGGER.debug("Tasks daily digest sent (%d user(s))", len(devices))
+            notified += 1
+        _LOGGER.debug("Tasks daily digest sent (%d user(s))", notified)
 
 
-def _format_due(due: datetime) -> str:
+def _format_due(due: datetime, has_time: bool) -> str:
     """Human-friendly due label for notification text."""
     local = dt_util.as_local(due)
     now = dt_util.now()
     if local.date() == now.date():
-        return local.strftime("%H:%M") if due.time() else "today"
+        return local.strftime("%H:%M") if has_time else "today"
     if local.date() == (now + timedelta(days=1)).date():
         return "tomorrow"
     return local.strftime("%a %d %b")
