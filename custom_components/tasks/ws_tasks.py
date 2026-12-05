@@ -186,7 +186,11 @@ async def ws_snooze(hass: HomeAssistant, connection, msg) -> None:
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): "tasks/parse", vol.Required("text"): cv.string}
+    {
+        vol.Required("type"): "tasks/parse",
+        vol.Required("text"): cv.string,
+        vol.Optional("list_id"): vol.Any(cv.string, None),
+    }
 )
 @websocket_api.async_response
 async def ws_parse(hass: HomeAssistant, connection, msg) -> None:

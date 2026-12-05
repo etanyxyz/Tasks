@@ -2,14 +2,16 @@
  * Action wiring: single delegated listener on the shadow root. Views render
  * data-action attributes; this module maps them to optimistic mutations.
  */
-import { esc, debounce, initials } from "./panel-util.js?v=0.1.6";
-import { newDraft, draftFromParse } from "./panel-editor.js?v=0.1.6";
-import { renderParsePreviewOnly } from "./panel-view.js?v=0.1.6";
-import { renderHistory } from "./panel-views2.js?v=0.1.6";
-import { searchIcons } from "./panel-icons.js?v=0.1.6";
+import { esc, debounce, initials } from "./panel-util.js?v=0.1.10";
+import { newDraft, draftFromParse } from "./panel-editor.js?v=0.1.10";
+import { renderParsePreviewOnly } from "./panel-view.js?v=0.1.10";
+import { renderHistory } from "./panel-views2.js?v=0.1.10";
+import { searchIcons } from "./panel-icons.js?v=0.1.10";
+import { attachDrag } from "./panel-dnd.js?v=0.1.10";
 
 export function attachActions(host) {
   const root = host.shadowRoot;
+  attachDrag(host, root);
 
   root.addEventListener("click", (ev) => {
     const el = ev.target.closest("[data-action]");
@@ -76,6 +78,7 @@ async function run(host, action, el, ev) {
     }
 
     case "open-task":
+      if (Date.now() - (host._lastDrag || 0) < 300) break; // drag-release, not a tap
       host._draft = newDraft(host, host._taskById(el.dataset.task));
       host._render();
       break;
@@ -181,7 +184,7 @@ async function run(host, action, el, ev) {
       if (host._draft.id) {
         const id = host._draft.id;
         host._draft = null;
-        host._mutate(() => { host._tasks = host._tasks.filter((t) => t.id !== id); }, "tasks/delete", { task_id: id });
+        host._mutate(() => { host._tasks = host._tasks.filter((t) => t.id !== id); }, "tasks/delete", { ids: [id] });
       }
       break;
 
@@ -261,7 +264,7 @@ function onInput(host, ev) {
     return;
   }
   if (role === "search") {
-    host._search = v;
+    host._histSearch = v;
     const area = host.shadowRoot.querySelector('[data-role="hist-area"]');
     if (area) area.innerHTML = renderHistory(host);
     return;

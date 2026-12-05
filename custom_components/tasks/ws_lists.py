@@ -14,7 +14,7 @@ from .ws_common import commit, get_store
     {
         vol.Required("type"): "tasks/lists/add",
         vol.Required("name"): cv.string,
-        vol.Optional("icon", default="mdi:format-list-checks"): cv.string,
+        vol.Optional("icon", default="mdi:format-list-checks"): vol.Any(cv.string, None),
     }
 )
 @websocket_api.async_response
@@ -22,7 +22,7 @@ async def ws_lists_add(hass: HomeAssistant, connection, msg) -> None:
     """Create a list."""
     store = get_store(hass)
     try:
-        entry = store.add_list(msg["name"], msg["icon"])
+        entry = store.add_list(msg["name"], msg["icon"] or "mdi:format-list-checks")
     except ValueError as err:
         connection.send_error(msg["id"], "invalid_format", str(err))
         return
@@ -35,7 +35,7 @@ async def ws_lists_add(hass: HomeAssistant, connection, msg) -> None:
         vol.Required("type"): "tasks/lists/update",
         vol.Required("list_id"): cv.string,
         vol.Optional("name"): cv.string,
-        vol.Optional("icon"): cv.string,
+        vol.Optional("icon"): vol.Any(cv.string, None),
     }
 )
 @websocket_api.async_response

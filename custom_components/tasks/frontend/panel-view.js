@@ -3,7 +3,7 @@
  * panel-actions.js via data-action attributes. `host` is the panel element
  * (data mixin provides state).
  */
-import { esc, dueLabel, timeLabel, isOverdue, isToday, initials, avatarColor, localDayKey, dueMoment } from "./panel-util.js?v=0.1.6";
+import { esc, dueLabel, timeLabel, isOverdue, isToday, initials, avatarColor, localDayKey, dueMoment } from "./panel-util.js?v=0.1.10";
 
 export const VIEWS = { today: "Today", lists: "Lists", history: "History", stats: "Stats", settings: "Settings" };
 
@@ -145,6 +145,8 @@ export function renderFilterPanel(host) {
         <button class="chip chip-sm ${!host._tagFilter ? "chip-active" : ""}" data-action="tag-filter" data-tag="">Any</button>
         ${allTags.map((t) => `<button class="chip chip-sm ${host._tagFilter === t ? "chip-active" : ""}" data-action="tag-filter" data-tag="${esc(t)}">#${esc(t)}</button>`).join("")}
       </div>` : ""}
+      ${host._sort === "manual"
+        ? `<div class="filter-hint"><ha-icon icon="mdi:drag-vertical"></ha-icon> Drag the handle on a task to set the order.</div>` : ""}
     </div>`;
 }
 
@@ -156,8 +158,6 @@ export function filterAndSortTasks(host, tasks) {
   let list = tasks;
   if (host._ownerFilter) list = list.filter((t) => t.owners.includes(host._ownerFilter));
   if (host._tagFilter) list = list.filter((t) => (t.tags || []).includes(host._tagFilter));
-  const q = (host._search || "").trim().toLowerCase();
-  if (q) list = list.filter((t) => t.title.toLowerCase().includes(q) || (t.notes || "").toLowerCase().includes(q));
   switch (host._smart) {
     case "mine": list = list.filter((t) => host._isMine(t)); break;
     case "today": list = list.filter((t) => isToday(t) || isOverdue(t)); break;
@@ -252,7 +252,27 @@ export function renderTaskRow(host, task, showList) {
         </div>
       </div>
       <div class="task-right">${users}</div>
+      ${host._sort === "manual"
+        ? `<button class="grip" data-action="drag-handle" data-task="${task.id}" aria-label="Drag to reorder">
+             <ha-icon icon="mdi:drag-vertical"></ha-icon></button>` : ""}
     </div>`;
+}
+
+/**
+ * Update only the due-countdown labels in place (called on a timer) so the
+ * relative text ticks without a full re-render that would lose scroll/focus.
+ */
+export function refreshCountdowns(host) {
+  const root = host.shadowRoot;
+  if (!root) return;
+  for (const el of root.querySelectorAll(".task .due")) {
+    const task = host._taskById(el.closest(".task")?.dataset.task);
+    if (!task || task.status !== "open" || !task.due_date) continue;
+    const due = dueLabel(task);
+    const time = task.due_time ? timeLabel(task) : "";
+    el.className = `mini due due-${due.tone}`;
+    el.innerHTML = `<ha-icon icon="mdi:clock-outline"></ha-icon> ${esc(due.text)}${time ? ` · ${esc(time)}` : ""}`;
+  }
 }
 
 function relDone(task) {

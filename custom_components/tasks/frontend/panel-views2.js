@@ -1,8 +1,8 @@
 /**
  * History, Stats and Settings view bodies.
  */
-import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.6";
-import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.6";
+import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.10";
+import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.10";
 
 /* ------------------------------------------------------------------ */
 /* History                                                            */
@@ -10,7 +10,7 @@ import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.6";
 
 export function renderHistory(host) {
   let done = host._completedTasks;
-  const q = (host._search || "").trim().toLowerCase();
+  const q = (host._histSearch || "").trim().toLowerCase();
   if (q) {
     done = done.filter(
       (t) => t.title.toLowerCase().includes(q) || (t.notes || "").toLowerCase().includes(q)
