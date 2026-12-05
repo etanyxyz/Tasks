@@ -6,5 +6,6 @@ cd "$(dirname "$0")/../.."
 CUR=$(grep -m1 '^VERSION = ' custom_components/tasks/const.py | sed 's/VERSION = "\([^"]*\)"/\1/')
 NEW="${1:-$(echo "$CUR" | awk -F. '{OFS="."; $NF=$NF+1; print}')}"
 sed -i "s/^VERSION = \"$CUR\"/VERSION = \"$NEW\"/" custom_components/tasks/const.py
+sed -i "s/\"version\": \"[0-9.]*\"/\"version\": \"$NEW\"/" custom_components/tasks/manifest.json
 find custom_components/tasks/frontend -name '*.js' -exec sed -i -e "s/?v=$CUR/?v=$NEW/g" -e "s/const V = \"$CUR\"/const V = \"$NEW\"/" {} +
 echo "VERSION: $CUR -> $NEW"
