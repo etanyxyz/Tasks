@@ -1,8 +1,8 @@
 /**
  * History, Stats and Settings view bodies.
  */
-import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.25";
-import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.25";
+import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.26";
+import { REMINDER_LABELS, FILTER_OPTIONS, renderTaskRow } from "./panel-view.js?v=0.1.26";
 
 /* ------------------------------------------------------------------ */
 /* History                                                            */
@@ -128,7 +128,7 @@ export function renderSettings(host) {
   const defaultRem = s.default_reminders || [];
   const map = s.notify_devices || {};
   const hidden = new Set(s.hidden_users || []);
-  const dv = (s.default_views || {})[host._userId] || "today";
+  const df = (s.default_filters || {})[host._userId] || "mine";
   return `
     <div class="panel-card">
       <div class="panel-card-title"><ha-icon icon="mdi:bell-outline"></ha-icon> Default reminders</div>
@@ -190,13 +190,12 @@ export function renderSettings(host) {
     </div>
 
     <div class="panel-card">
-      <div class="panel-card-title"><ha-icon icon="mdi:eye-outline"></ha-icon> Default view</div>
-      <div class="hint">The tab Tasks opens on for <b>you</b> — each user picks their own.</div>
+      <div class="panel-card-title"><ha-icon icon="mdi:filter-variant"></ha-icon> Default filter</div>
+      <div class="hint">Which filter the Tasks tab starts with for <b>you</b> — each user picks their own.</div>
       <div class="digest-row">
         <label class="pick">
-          <select data-role="default-view" aria-label="Default view">
-            ${[["today", "Today"], ["lists", "Lists"], ["history", "History"], ["stats", "Stats"]]
-              .map(([v, l]) => `<option value="${v}" ${dv === v ? "selected" : ""}>${l}</option>`).join("")}
+          <select data-role="default-filter" aria-label="Default filter">
+            ${FILTER_OPTIONS.map(([v, l]) => `<option value="${v}" ${df === v ? "selected" : ""}>${l}</option>`).join("")}
           </select>
           <ha-icon class="pick-arrow" icon="mdi:chevron-down"></ha-icon>
         </label>

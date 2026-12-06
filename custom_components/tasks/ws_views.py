@@ -12,7 +12,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, REMINDER_CHOICES, SIGNAL_UPDATED, VIEW_IDS
+from .const import DOMAIN, FILTER_IDS, REMINDER_CHOICES, SIGNAL_UPDATED
 from .ws_common import async_users, build_state, commit, get_store, hidden_users, send_state
 
 
@@ -138,7 +138,7 @@ def _streak(days: dict[str, int], today) -> int:
         vol.Optional("default_reminders"): [vol.In(REMINDER_CHOICES)],
         vol.Optional("notify_devices"): {cv.string: cv.string},
         vol.Optional("hidden_users"): [cv.string],
-        vol.Optional("default_view"): vol.In(VIEW_IDS),
+        vol.Optional("default_filter"): vol.In(FILTER_IDS),
         vol.Optional("digest_enabled"): bool,
         vol.Optional("digest_time"): vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"),
         vol.Optional("history_retention_days"): vol.All(vol.Coerce(int), vol.Range(min=0)),
@@ -148,8 +148,8 @@ def _streak(days: dict[str, int], today) -> int:
 async def ws_settings_update(hass: HomeAssistant, connection, msg) -> None:
     """Update settings; prunes history when retention changes.
 
-    ``default_view`` is stored per calling user (Settings → Default view), so
-    each account opens the panel on its own tab.
+    ``default_filter`` is stored per calling user (Settings → Default
+    filter), so each account opens the Tasks tab on its own filter.
     """
     store = get_store(hass)
     values = {
@@ -160,12 +160,12 @@ async def ws_settings_update(hass: HomeAssistant, connection, msg) -> None:
         )
         if key in msg
     }
-    if "default_view" in msg:
+    if "default_filter" in msg:
         user_id = connection.user.id if connection.user else None
         if user_id:
-            views = dict(store.settings().get("default_views", {}))
-            views[user_id] = msg["default_view"]
-            values["default_views"] = views
+            filters = dict(store.settings().get("default_filters", {}))
+            filters[user_id] = msg["default_filter"]
+            values["default_filters"] = filters
     store.update_settings(values)
     store.prune_history(int(store.settings().get("history_retention_days", 0)))
     await commit(hass, store)

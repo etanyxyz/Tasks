@@ -2,8 +2,8 @@
  * Task editor sheet builder (also used for the list editor via panel-view).
  * Draft fields mirror the backend task shape; strings are local wall-clock.
  */
-import { esc, initials, avatarColor, addDays, localDayKey, recLabel } from "./panel-util.js?v=0.1.25";
-import { REMINDER_LABELS, renderIconGrid } from "./panel-view.js?v=0.1.25";
+import { esc, initials, avatarColor, addDays, localDayKey, recLabel } from "./panel-util.js?v=0.1.26";
+import { REMINDER_LABELS, renderIconGrid } from "./panel-view.js?v=0.1.26";
 
 /** Chips showing what the smart text parsed; tap the bar to apply. */
 export function renderSmartPreviewOnly(host, p) {

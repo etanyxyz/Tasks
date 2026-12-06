@@ -2,16 +2,16 @@
  * TasksPanel — root custom element for the HA sidebar panel.
  * Vanilla JS, mixin-composed: data (WS + live subscription) and actions.
  */
-import { dataMixin } from "./panel-data.js?v=0.1.25";
-import { attachActions } from "./panel-actions.js?v=0.1.25";
-import { esc } from "./panel-util.js?v=0.1.25";
+import { dataMixin } from "./panel-data.js?v=0.1.26";
+import { attachActions } from "./panel-actions.js?v=0.1.26";
+import { esc } from "./panel-util.js?v=0.1.26";
 import {
   renderTopbar, renderFilterBar, renderTaskSection,
   filterAndSortTasks, renderListsHome, renderListEditorForm, refreshCountdowns,
-} from "./panel-view.js?v=0.1.25";
-import { renderTaskEditor, newDraft } from "./panel-editor.js?v=0.1.25";
-import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.25";
-import { addDays, localDayKey } from "./panel-util.js?v=0.1.25";
+} from "./panel-view.js?v=0.1.26";
+import { renderTaskEditor, newDraft } from "./panel-editor.js?v=0.1.26";
+import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.26";
+import { addDays, localDayKey } from "./panel-util.js?v=0.1.26";
 
 const BASE = class extends HTMLElement {
   /** HA panel_custom assigns hass/narrow/panel/route as element properties. */
@@ -47,10 +47,10 @@ const BASE = class extends HTMLElement {
   async _boot() {
     try {
       const state = await this._api("tasks/state");
-      // per-user start view (Settings → Default view); applied once at boot,
-      // never on live pushes, so navigation within a session is not hijacked
-      const dv = (state.settings?.default_views || {})[this._userId];
-      if (dv) this._view = dv;
+      // per-user default smart filter (Settings → Default filter); applied
+      // once at boot, never on live pushes, so in-session switching is free
+      const df = (state.settings?.default_filters || {})[this._userId];
+      if (df) this._smart = df;
       this._applyState(state);
       await this._startSubscription();
       this._devices = state.notify_devices || [];

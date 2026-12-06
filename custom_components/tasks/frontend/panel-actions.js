@@ -2,12 +2,12 @@
  * Action wiring: single delegated listener on the shadow root. Views render
  * data-action attributes; this module maps them to optimistic mutations.
  */
-import { esc, initials, debounce } from "./panel-util.js?v=0.1.25";
-import { newDraft, draftFromParse, renderSmartPreviewOnly } from "./panel-editor.js?v=0.1.25";
-import { REMINDER_LABELS } from "./panel-view.js?v=0.1.25";
-import { renderHistory } from "./panel-views2.js?v=0.1.25";
-import { pushRecentIcon } from "./panel-icons.js?v=0.1.25";
-import { attachDrag, attachGestures } from "./panel-dnd.js?v=0.1.25";
+import { esc, initials, debounce } from "./panel-util.js?v=0.1.26";
+import { newDraft, draftFromParse, renderSmartPreviewOnly } from "./panel-editor.js?v=0.1.26";
+import { REMINDER_LABELS } from "./panel-view.js?v=0.1.26";
+import { renderHistory } from "./panel-views2.js?v=0.1.26";
+import { pushRecentIcon } from "./panel-icons.js?v=0.1.26";
+import { attachDrag, attachGestures } from "./panel-dnd.js?v=0.1.26";
 
 export function attachActions(host) {
   const root = host.shadowRoot;
@@ -409,10 +409,10 @@ function onChange(host, ev) {
     host._mutate(() => { host._settings = { ...host._settings, digest_time: v }; }, "tasks/settings/update", { digest_time: v });
     return;
   }
-  if (role === "default-view") {
-    const views = { ...(host._settings.default_views || {}) };
-    if (host._userId) views[host._userId] = v;
-    host._mutate(() => { host._settings = { ...host._settings, default_views: views }; }, "tasks/settings/update", { default_view: v });
+  if (role === "default-filter") {
+    const filters = { ...(host._settings.default_filters || {}) };
+    if (host._userId) filters[host._userId] = v;
+    host._mutate(() => { host._settings = { ...host._settings, default_filters: filters }; }, "tasks/settings/update", { default_filter: v });
     return;
   }
   if (role === "sort") {
