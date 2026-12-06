@@ -609,6 +609,7 @@ code {
 .test-ok { color: var(--t-ok); }
 .test-fail { color: var(--t-danger); }
 .device-row .icon-btn { margin-left: 2px; }
+.user-muted { opacity: 0.55; }
 
 /* ---------- v0.1.17: gestures, action sheet, icon picker, snackbar ---------- */
 

@@ -2,12 +2,12 @@
  * Action wiring: single delegated listener on the shadow root. Views render
  * data-action attributes; this module maps them to optimistic mutations.
  */
-import { esc, initials, debounce } from "./panel-util.js?v=0.1.23";
-import { newDraft, draftFromParse, renderSmartPreviewOnly } from "./panel-editor.js?v=0.1.23";
-import { REMINDER_LABELS } from "./panel-view.js?v=0.1.23";
-import { renderHistory } from "./panel-views2.js?v=0.1.23";
-import { pushRecentIcon } from "./panel-icons.js?v=0.1.23";
-import { attachDrag, attachGestures } from "./panel-dnd.js?v=0.1.23";
+import { esc, initials, debounce } from "./panel-util.js?v=0.1.24";
+import { newDraft, draftFromParse, renderSmartPreviewOnly } from "./panel-editor.js?v=0.1.24";
+import { REMINDER_LABELS } from "./panel-view.js?v=0.1.24";
+import { renderHistory } from "./panel-views2.js?v=0.1.24";
+import { pushRecentIcon } from "./panel-icons.js?v=0.1.24";
+import { attachDrag, attachGestures } from "./panel-dnd.js?v=0.1.24";
 
 export function attachActions(host) {
   const root = host.shadowRoot;
@@ -252,6 +252,16 @@ async function run(host, action, el, ev) {
     }
 
     /* ----- settings ----- */
+    case "user-visibility": {
+      const id = el.dataset.user;
+      const hidden = new Set(host._settings.hidden_users || []);
+      if (hidden.has(id)) hidden.delete(id);
+      else hidden.add(id);
+      const list = [...hidden];
+      host._mutate(() => { host._settings = { ...host._settings, hidden_users: list }; }, "tasks/settings/update", { hidden_users: list });
+      break;
+    }
+
     case "default-reminder": {
       const mins = Number(el.dataset.mins);
       const cur = new Set(host._settings.default_reminders || []);

@@ -59,7 +59,7 @@ async def ws_add(hass: HomeAssistant, connection, msg) -> None:
     title = fields.pop("title", None)
     if msg.get("text"):
         parsed = parse_quickadd(
-            hass, msg["text"], await async_users(hass), store.lists()
+            hass, msg["text"], await async_users(hass, store), store.lists()
         )
         title = parsed["title"]
         list_id = list_id or parsed["list_id"]
@@ -196,7 +196,7 @@ async def ws_snooze(hass: HomeAssistant, connection, msg) -> None:
 async def ws_parse(hass: HomeAssistant, connection, msg) -> None:
     """Preview quick-add parsing without creating anything."""
     store = get_store(hass)
-    parsed = parse_quickadd(hass, msg["text"], await async_users(hass), store.lists())
+    parsed = parse_quickadd(hass, msg["text"], await async_users(hass, store), store.lists())
     connection.send_result(msg["id"], parsed)
 
 

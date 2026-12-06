@@ -26,14 +26,19 @@ def get_store(hass: HomeAssistant) -> TasksStore:
     return store
 
 
+def hidden_users(store: TasksStore) -> set[str]:
+    """User ids hidden in the app (Settings → People)."""
+    return set(store.settings().get("hidden_users", []))
+
+
 async def commit(hass: HomeAssistant, store: TasksStore) -> None:
     """Persist a mutation and notify listeners (panel + todo entities)."""
     await store.async_save()
     async_dispatcher_send(hass, SIGNAL_UPDATED)
 
 
-async def async_users(hass: HomeAssistant) -> list[dict[str, Any]]:
-    """Return active HA users as {id, name} for owner pickers."""
+async def all_users(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Return all active human HA users as {id, name} (unfiltered)."""
     users = await hass.auth.async_get_users()
     return [
         {"id": user.id, "name": user.name}
@@ -42,13 +47,25 @@ async def async_users(hass: HomeAssistant) -> list[dict[str, Any]]:
     ]
 
 
+async def async_users(hass: HomeAssistant, store: TasksStore) -> list[dict[str, Any]]:
+    """Return the HA users shown in the app, as {id, name} for owner pickers.
+
+    Users hidden in Settings → People are excluded, so they disappear from
+    pickers, quick-add matching, stats and digests everywhere at once.
+    """
+    hidden = hidden_users(store)
+    return [u for u in await all_users(hass) if u["id"] not in hidden]
+
+
 async def build_state(hass: HomeAssistant, store: TasksStore) -> dict[str, Any]:
     """The full panel state: lists, tasks, settings, users, server time."""
     return {
         "lists": store.lists(),
         "tasks": store.tasks(),
         "settings": store.settings(),
-        "users": await async_users(hass),
+        "users": await async_users(hass, store),
+        # unfiltered, so the Settings → People card can re-show hidden users
+        "all_users": await all_users(hass),
         "notify_devices": async_notify_devices(hass),
         "server_now": dt_util.utcnow().isoformat(),
         "version": VERSION,

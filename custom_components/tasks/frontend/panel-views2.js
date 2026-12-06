@@ -1,8 +1,8 @@
 /**
  * History, Stats and Settings view bodies.
  */
-import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.23";
-import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.23";
+import { esc, initials, avatarColor, localDayKey, relativeTime } from "./panel-util.js?v=0.1.24";
+import { REMINDER_LABELS, renderTaskRow } from "./panel-view.js?v=0.1.24";
 
 /* ------------------------------------------------------------------ */
 /* History                                                            */
@@ -127,6 +127,7 @@ export function renderSettings(host) {
   const devices = host._devices || [];
   const defaultRem = s.default_reminders || [];
   const map = s.notify_devices || {};
+  const hidden = new Set(s.hidden_users || []);
   return `
     <div class="panel-card">
       <div class="panel-card-title"><ha-icon icon="mdi:bell-outline"></ha-icon> Default reminders</div>
@@ -152,7 +153,7 @@ export function renderSettings(host) {
                 <ha-icon icon="mdi:cellphone"></ha-icon> ${esc(dev.name)}
                 <select class="device-user" data-role="device-user" data-device="${esc(dev.id)}">
                   <option value="">— auto —</option>
-                  ${host._users.map((u) => `<option value="${u.id}" ${map[dev.id] === u.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}
+                  ${(host._allUsers && host._allUsers.length ? host._allUsers : host._users).map((u) => `<option value="${u.id}" ${map[dev.id] === u.id ? "selected" : ""}>${esc(u.name)}${hidden.has(u.id) ? " (hidden)" : ""}</option>`).join("")}
                 </select>
                 <button class="icon-btn" data-action="notify-test" data-device="${esc(dev.id)}"
                   aria-label="Send test notification" title="Send test"><ha-icon icon="mdi:send"></ha-icon></button>
@@ -163,6 +164,28 @@ export function renderSettings(host) {
                   }</div>`
                 : ""}`)
             .join("")}
+    </div>
+
+    <div class="panel-card">
+      <div class="panel-card-title"><ha-icon icon="mdi:account-group-outline"></ha-icon> People</div>
+      <div class="hint">Toggle off accounts that are not real people (system/service logins). Hidden
+        users are left out of owner pickers, quick-add matching, stats and digests — their existing
+        tasks stay untouched.</div>
+      ${(host._allUsers && host._allUsers.length ? host._allUsers : host._users).map((u) => {
+        const hid = hidden.has(u.id);
+        return `
+        <div class="device-row">
+          <span class="avatar avatar-xs" style="background:${avatarColor(u.id)}">${esc(initials(u.name))}</span>
+          <span class="${hid ? "user-muted" : ""}">${esc(u.name)}${u.id === host._userId ? " (you)" : ""}</span>
+          <span class="flex-spacer"></span>
+          ${hid ? '<span class="hint user-muted">hidden</span>' : ""}
+          <label class="switch">
+            <input type="checkbox" data-action="user-visibility" data-user="${u.id}" ${hid ? "" : "checked"}
+              aria-label="Show ${esc(u.name)} in Tasks" />
+            <span class="slider"></span>
+          </label>
+        </div>`;
+      }).join("")}
     </div>
 
     <div class="panel-card">

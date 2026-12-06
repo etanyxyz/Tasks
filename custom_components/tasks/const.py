@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 DOMAIN = "tasks"
-VERSION = "0.1.23"
+VERSION = "0.1.24"
 
 # Frontend panel: webcomponent name, sidebar URL and cache-busted module URL.
 # Assets are served from frontend/ under /tasks-assets/.
@@ -49,6 +49,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "default_reminders": [30],
     # notify entity_id -> user_id (absent entry = auto/unmapped).
     "notify_devices": {},
+    # HA user ids hidden across the app (system/service accounts). Their
+    # existing tasks stay intact; they just no longer appear in pickers,
+    # quick-add matching, per-person stats or digests.
+    "hidden_users": [],
     "digest_enabled": False,
     "digest_time": "08:00",
     # 0 = keep completed history forever.

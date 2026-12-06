@@ -308,10 +308,11 @@ class ReminderManager:
         """Per-owner summary of open tasks due today (or overdue)."""
         today = dt_util.now().date()
         mapping: dict[str, str] = self._store.settings().get("notify_devices", {})
+        hidden = set(self._store.settings().get("hidden_users", []))
         users = {
             user.id: user.name
             for user in await self._hass.auth.async_get_users()
-            if user.is_active and not user.system_generated
+            if user.is_active and not user.system_generated and user.id not in hidden
         }
 
         def due_tasks(user_id: str | None) -> list[dict[str, Any]]:

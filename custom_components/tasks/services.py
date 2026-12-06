@@ -100,7 +100,7 @@ async def _async_add_task(call: ServiceCall) -> None:
     if data.get("list"):
         list_entry = _resolve_list(store, data["list"])
     if data.get("text"):
-        parsed = parse_quickadd(hass, data["text"], await async_users(hass), store.lists())
+        parsed = parse_quickadd(hass, data["text"], await async_users(hass, store), store.lists())
         title = parsed["title"]
         if list_entry is None and parsed["list_id"]:
             list_entry = store.list(parsed["list_id"])
@@ -115,7 +115,7 @@ async def _async_add_task(call: ServiceCall) -> None:
         if data.get(key):
             fields[key] = data[key]
     if data.get("owner"):
-        users = await async_users(hass)
+        users = await async_users(hass, store)
         wanted = data["owner"].lower()
         match = next(
             (user for user in users if user["name"].lower() == wanted), None
@@ -163,7 +163,7 @@ async def _async_list_tasks(call: ServiceCall) -> dict[str, Any]:
     hass = call.hass
     store = _store(hass)
     today = dt_util.now().date().isoformat()
-    users = {user["id"]: user["name"] for user in await async_users(hass)}
+    users = {user["id"]: user["name"] for user in await async_users(hass, store)}
     wanted_filter = call.data["filter"]
     list_name = call.data.get("list")
     result = []

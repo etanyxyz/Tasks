@@ -2,16 +2,16 @@
  * TasksPanel — root custom element for the HA sidebar panel.
  * Vanilla JS, mixin-composed: data (WS + live subscription) and actions.
  */
-import { dataMixin } from "./panel-data.js?v=0.1.23";
-import { attachActions } from "./panel-actions.js?v=0.1.23";
-import { esc } from "./panel-util.js?v=0.1.23";
+import { dataMixin } from "./panel-data.js?v=0.1.24";
+import { attachActions } from "./panel-actions.js?v=0.1.24";
+import { esc } from "./panel-util.js?v=0.1.24";
 import {
   renderTopbar, renderFilterBar, renderTaskSection,
   filterAndSortTasks, renderListsHome, renderListEditorForm, refreshCountdowns,
-} from "./panel-view.js?v=0.1.23";
-import { renderTaskEditor, newDraft } from "./panel-editor.js?v=0.1.23";
-import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.23";
-import { addDays, localDayKey } from "./panel-util.js?v=0.1.23";
+} from "./panel-view.js?v=0.1.24";
+import { renderTaskEditor, newDraft } from "./panel-editor.js?v=0.1.24";
+import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.24";
+import { addDays, localDayKey } from "./panel-util.js?v=0.1.24";
 
 const BASE = class extends HTMLElement {
   /** HA panel_custom assigns hass/narrow/panel/route as element properties. */

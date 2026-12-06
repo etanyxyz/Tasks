@@ -13,7 +13,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, REMINDER_CHOICES, SIGNAL_UPDATED
-from .ws_common import async_users, build_state, commit, get_store, send_state
+from .ws_common import async_users, build_state, commit, get_store, hidden_users, send_state
 
 
 @websocket_api.websocket_command({vol.Required("type"): "tasks/state"})
@@ -53,8 +53,14 @@ async def ws_stats(hass: HomeAssistant, connection, msg) -> None:
 
 
 async def build_stats(hass: HomeAssistant, store) -> dict[str, Any]:
-    """Compute stats from completed tasks."""
-    users = {user["id"]: user["name"] for user in await async_users(hass)}
+    """Compute stats from completed tasks.
+
+    Users hidden in Settings → People are left out of the per-person rows
+    (and the zero-seeded list); their completions still count toward the
+    household totals and the weekly chart.
+    """
+    users = {user["id"]: user["name"] for user in await async_users(hass, store)}
+    hidden = hidden_users(store)
     today = dt_util.now().date()
     per_user: dict[str, Any] = {
         uid: {"name": name, "total": 0, "last_7": 0, "last_30": 0,
@@ -76,21 +82,23 @@ async def build_stats(hass: HomeAssistant, store) -> dict[str, Any]:
             continue
         day = dt_util.as_local(moment).date()
         total_completed += 1
+        age = (today - day).days
+        week_index = (week_start - (day - timedelta(days=day.weekday()))).days // 7
+        if 0 <= week_index < 8:
+            weekly[7 - week_index] += 1
         uid = task.get("completed_by") or "__unassigned__"
+        if uid in hidden:
+            continue
         entry = per_user.setdefault(
             uid, {"name": users.get(uid, "Former user"), "total": 0, "last_7": 0,
                   "last_30": 0, "streak": 0, "days": {}}
         )
         entry["total"] += 1
-        age = (today - day).days
         if age < 7:
             entry["last_7"] += 1
         if age < 30:
             entry["last_30"] += 1
         entry["days"][day.isoformat()] = entry["days"].get(day.isoformat(), 0) + 1
-        week_index = (week_start - (day - timedelta(days=day.weekday()))).days // 7
-        if 0 <= week_index < 8:
-            weekly[7 - week_index] += 1
     for entry in per_user.values():
         entry["streak"] = _streak(entry["days"], today)
         entry["days"] = dict(sorted(entry["days"].items())[-60:])
@@ -129,6 +137,7 @@ def _streak(days: dict[str, int], today) -> int:
         vol.Required("type"): "tasks/settings/update",
         vol.Optional("default_reminders"): [vol.In(REMINDER_CHOICES)],
         vol.Optional("notify_devices"): {cv.string: cv.string},
+        vol.Optional("hidden_users"): [cv.string],
         vol.Optional("digest_enabled"): bool,
         vol.Optional("digest_time"): vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$"),
         vol.Optional("history_retention_days"): vol.All(vol.Coerce(int), vol.Range(min=0)),
@@ -141,7 +150,7 @@ async def ws_settings_update(hass: HomeAssistant, connection, msg) -> None:
     values = {
         key: msg[key]
         for key in (
-            "default_reminders", "notify_devices", "digest_enabled",
+            "default_reminders", "notify_devices", "hidden_users", "digest_enabled",
             "digest_time", "history_retention_days",
         )
         if key in msg

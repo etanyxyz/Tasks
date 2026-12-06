@@ -12,6 +12,7 @@ export function dataMixin(Base) {
       this._tasks = [];
       this._settings = {};
       this._users = [];
+      this._allUsers = [];
       this._stats = null;
       this._subscribed = false;
       this._pending = 0; // in-flight mutations: ignore pushes until settled
@@ -66,6 +67,7 @@ export function dataMixin(Base) {
       this._tasks = state.tasks;
       this._settings = state.settings;
       this._users = state.users;
+      this._allUsers = state.all_users || state.users || [];
       if (state.notify_devices) this._devices = state.notify_devices;
       if (state.version) this._version = state.version;
       this._render();
