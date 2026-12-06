@@ -2,12 +2,12 @@
  * Action wiring: single delegated listener on the shadow root. Views render
  * data-action attributes; this module maps them to optimistic mutations.
  */
-import { esc, initials, debounce } from "./panel-util.js?v=0.1.24";
-import { newDraft, draftFromParse, renderSmartPreviewOnly } from "./panel-editor.js?v=0.1.24";
-import { REMINDER_LABELS } from "./panel-view.js?v=0.1.24";
-import { renderHistory } from "./panel-views2.js?v=0.1.24";
-import { pushRecentIcon } from "./panel-icons.js?v=0.1.24";
-import { attachDrag, attachGestures } from "./panel-dnd.js?v=0.1.24";
+import { esc, initials, debounce } from "./panel-util.js?v=0.1.25";
+import { newDraft, draftFromParse, renderSmartPreviewOnly } from "./panel-editor.js?v=0.1.25";
+import { REMINDER_LABELS } from "./panel-view.js?v=0.1.25";
+import { renderHistory } from "./panel-views2.js?v=0.1.25";
+import { pushRecentIcon } from "./panel-icons.js?v=0.1.25";
+import { attachDrag, attachGestures } from "./panel-dnd.js?v=0.1.25";
 
 export function attachActions(host) {
   const root = host.shadowRoot;
@@ -407,6 +407,12 @@ function onChange(host, ev) {
   if (role === "device-user") { applyDeviceMap(host, ev); return; }
   if (role === "digest-time") {
     host._mutate(() => { host._settings = { ...host._settings, digest_time: v }; }, "tasks/settings/update", { digest_time: v });
+    return;
+  }
+  if (role === "default-view") {
+    const views = { ...(host._settings.default_views || {}) };
+    if (host._userId) views[host._userId] = v;
+    host._mutate(() => { host._settings = { ...host._settings, default_views: views }; }, "tasks/settings/update", { default_view: v });
     return;
   }
   if (role === "sort") {

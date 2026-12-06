@@ -2,16 +2,16 @@
  * TasksPanel — root custom element for the HA sidebar panel.
  * Vanilla JS, mixin-composed: data (WS + live subscription) and actions.
  */
-import { dataMixin } from "./panel-data.js?v=0.1.24";
-import { attachActions } from "./panel-actions.js?v=0.1.24";
-import { esc } from "./panel-util.js?v=0.1.24";
+import { dataMixin } from "./panel-data.js?v=0.1.25";
+import { attachActions } from "./panel-actions.js?v=0.1.25";
+import { esc } from "./panel-util.js?v=0.1.25";
 import {
   renderTopbar, renderFilterBar, renderTaskSection,
   filterAndSortTasks, renderListsHome, renderListEditorForm, refreshCountdowns,
-} from "./panel-view.js?v=0.1.24";
-import { renderTaskEditor, newDraft } from "./panel-editor.js?v=0.1.24";
-import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.24";
-import { addDays, localDayKey } from "./panel-util.js?v=0.1.24";
+} from "./panel-view.js?v=0.1.25";
+import { renderTaskEditor, newDraft } from "./panel-editor.js?v=0.1.25";
+import { renderHistory, renderStats, renderSettings } from "./panel-views2.js?v=0.1.25";
+import { addDays, localDayKey } from "./panel-util.js?v=0.1.25";
 
 const BASE = class extends HTMLElement {
   /** HA panel_custom assigns hass/narrow/panel/route as element properties. */
@@ -47,6 +47,10 @@ const BASE = class extends HTMLElement {
   async _boot() {
     try {
       const state = await this._api("tasks/state");
+      // per-user start view (Settings → Default view); applied once at boot,
+      // never on live pushes, so navigation within a session is not hijacked
+      const dv = (state.settings?.default_views || {})[this._userId];
+      if (dv) this._view = dv;
       this._applyState(state);
       await this._startSubscription();
       this._devices = state.notify_devices || [];
@@ -142,10 +146,10 @@ const BASE = class extends HTMLElement {
 
   _render() {
     if (!this.shadowRoot || !this._lists) return;
-    // .app is the scroll container and gets replaced wholesale — keep the
+    // .main is the scroll container and gets replaced wholesale — keep the
     // user's scroll position across re-renders (live-sync pushes, ticks),
     // otherwise mobile appears to "snap back" and scrolling feels broken.
-    const keepTop = this._suppressScrollRestore ? 0 : (this.shadowRoot.querySelector(".app")?.scrollTop || 0);
+    const keepTop = this._suppressScrollRestore ? 0 : (this.shadowRoot.querySelector(".main")?.scrollTop || 0);
     // The editor/list sheet scrolls independently (.sheet-body is the
     // overflow container). Without this, every form change — adding a step,
     // toggling priority, picking an icon — rebuilt the sheet and threw the
@@ -168,8 +172,8 @@ const BASE = class extends HTMLElement {
       </div>`;
     this._fitHeight();
     if (keepTop) {
-      const app = this.shadowRoot.querySelector(".app");
-      if (app) app.scrollTop = keepTop;
+      const main = this.shadowRoot.querySelector(".main");
+      if (main) main.scrollTop = keepTop;
     }
     if (keepSheet) {
       const sb = this.shadowRoot.querySelector(".sheet-body");

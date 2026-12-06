@@ -106,6 +106,7 @@ and every list appears as a native `todo.*` entity — so Assist's built-in
 | Default reminders | Pre-selected reminder offsets for new tasks |
 | Notification devices | Maps Companion devices → HA users |
 | People | Hide system/service accounts from pickers, quick-add, stats and digests |
+| Default view | Which tab the panel opens on — stored per user |
 | Daily digest | One morning summary per person (opt-in, time configurable) |
 | History retention | Days of completion history to keep (0 = forever) |
 

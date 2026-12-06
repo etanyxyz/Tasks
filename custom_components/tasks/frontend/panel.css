@@ -25,12 +25,24 @@
 .app {
   position: relative;
   height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   background: var(--t-bg);
   max-width: 680px;
   margin: 0 auto;
-  padding: 0 14px calc(76px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+}
+
+/* the single scroll container — topbar and bottomnav stay pinned, and every
+   overlay (fab, sheet, snackbar) is positioned inside .app so they all share
+   one centered column on desktop instead of drifting against the viewport */
+.main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 14px calc(16px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -42,9 +54,9 @@
 
 .topbar {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 14px 2px 4px;
-  position: sticky; top: 0; z-index: 5;
-  background: linear-gradient(var(--t-bg) 85%, transparent);
+  flex: none;
+  padding: 14px 16px 4px;
+  background: var(--t-bg);
 }
 .app-title {
   display: flex; align-items: center; gap: 7px;
@@ -57,8 +69,7 @@
 
 .view-head {
   display: flex; align-items: center; gap: 8px; padding: 12px 2px 2px;
-}
-.view-title {
+}.view-title {
   font-size: 19px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex: 1;
 }
 .view-title ha-icon { color: var(--t-accent); }
@@ -267,12 +278,11 @@
 /* ---------------- bottom nav & fab ---------------- */
 
 .bottomnav {
-  position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
+  flex: none;
   display: flex; justify-content: space-around;
   background: var(--t-card);
   border-top: 1px solid var(--t-line);
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
-  max-width: 680px; margin: 0 auto;
 }
 .nav-item {
   border: none; background: none; cursor: pointer; font: inherit;
@@ -284,7 +294,7 @@
 .nav-on { color: var(--t-accent); font-weight: 600; }
 
 .fab {
-  position: fixed; right: max(18px, calc((100vw - 680px) / 2 + 18px));
+  position: absolute; right: 18px;
   bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   z-index: 15;
   width: 54px; height: 54px; border-radius: 18px; border: none; cursor: pointer;
@@ -298,12 +308,12 @@
 /* ---------------- sheet (editor) ---------------- */
 
 .sheet-backdrop {
-  position: fixed; inset: 0; z-index: 30;
+  position: absolute; inset: 0; z-index: 30;
   background: rgba(0, 0, 0, 0.42);
   animation: fadeIn 0.18s ease;
 }
 .sheet {
-  position: fixed; z-index: 31; left: 50%; transform: translateX(-50%);
+  position: absolute; z-index: 31; left: 50%; transform: translateX(-50%);
   bottom: 0; width: 100%; max-width: 640px;
   max-height: 88dvh; display: flex; flex-direction: column;
   background: var(--t-bg); border-radius: 22px 22px 0 0;
@@ -639,8 +649,8 @@ code {
 
 /* undo snackbar */
 .snackbar {
-  position: fixed; left: 50%; transform: translateX(-50%);
-  bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 40;
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px)); z-index: 40;
   display: flex; align-items: center; gap: 12px;
   background: var(--t-text); color: var(--t-card);
   border-radius: 12px; padding: 10px 12px 10px 16px;

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 DOMAIN = "tasks"
-VERSION = "0.1.24"
+VERSION = "0.1.25"
 
 # Frontend panel: webcomponent name, sidebar URL and cache-busted module URL.
 # Assets are served from frontend/ under /tasks-assets/.
@@ -38,6 +38,9 @@ ACTION_DONE = "TASKS_DONE_"
 ACTION_SNOOZE_1H = "TASKS_SNOOZE1H_"
 ACTION_SNOOZE_TOMORROW = "TASKS_SNOOZETOM_"
 
+# Panel views a user can pick as their personal start view (Settings).
+VIEW_IDS = ["today", "lists", "history", "stats"]
+
 # Lists seeded on first run.
 DEFAULT_LISTS: list[tuple[str, str]] = [
     ("Home", "mdi:home-outline"),
@@ -53,6 +56,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     # existing tasks stay intact; they just no longer appear in pickers,
     # quick-add matching, per-person stats or digests.
     "hidden_users": [],
+    # user_id -> panel view opened on load ("today" | "lists" | "history" |
+    # "stats"). Per-user preference; absent entry falls back to "today".
+    "default_views": {},
     "digest_enabled": False,
     "digest_time": "08:00",
     # 0 = keep completed history forever.
